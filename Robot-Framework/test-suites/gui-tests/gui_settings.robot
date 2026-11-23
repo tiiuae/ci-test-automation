@@ -6,7 +6,7 @@
 Documentation       Testing settings options
 
 Resource            ../../resources/gui-vm_keywords.resource
-Resource            ../../resources/gui_keywords.resource
+Resource            ../../resources/gui.resource
 Resource            ../../resources/wifi_keywords.resource
 
 Test Tags           gui-settings  lenovo-x1  darter-pro

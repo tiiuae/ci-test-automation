@@ -5,7 +5,7 @@
 *** Settings ***
 Documentation       GUI tests
 
-Resource            ../../resources/gui_keywords.resource
+Resource            ../../resources/gui.resource
 Resource            ../../resources/setup_keywords.resource
 
 Suite Setup         GUI Tests Setup

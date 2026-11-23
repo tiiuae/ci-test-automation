@@ -7,7 +7,7 @@ Library             SSHLibrary
 Resource            ../config/variables.robot
 Resource            ../resources/common_keywords.resource
 Resource            ../resources/file_keywords.resource
-Resource            ../resources/gui_keywords.resource
+Resource            ../resources/gui.resource
 Resource            ../resources/ssh_keywords.resource
 
 
@@ -140,31 +140,11 @@ Save Recovery Key
     ...    && printf '%s' "$CONFIDENTIAL_INPUT" > /etc/common/recovery-key
     Run Command With Confidential Input    ${recovery_key}[0]    ${key_command}    ready_prompt=root@
 
-Start ydotoold
-    [Documentation]    Start ydotool daemon if it is not already running.
-    [Setup]            Switch to vm    ${GUI_VM}
-    ${ydotoold_state}     Run Command    sh -c 'ps aux | grep ydotoold | grep -v grep'  rc_match=skip
-    IF  $ydotoold_state == '${EMPTY}'
-        Log To Console    Starting ydotool daemon
-        Run Keyword And Ignore Error  Run Command  systemd-run --unit=ydotoold-persistent /run/current-system/sw/bin/ydotoold --socket-path /tmp/.ydotool_socket  sudo=True  timeout=3
-        ${ydotoold_state}     Run Command    sh -c 'ps aux | grep ydotoold | grep -v grep'
-        Should Not Be Empty  ${ydotoold_state}  failed to start ydotool daemon
-        # Allow all users to use Ydotool
-        Run Command       chmod 666 /tmp/.ydotool_socket  sudo=True
-    ELSE
-        Log To Console    Check: ydotool daemon running
-    END
-
-Stop ydotoold
-    [Documentation]   Stop ydotool daemon
-    [Setup]           Switch to vm    ${GUI_VM}
-    ${ydotoold_state}     Run Command    sh -c 'ps aux | grep ydotoold | grep -v grep'  rc_match=skip
-    IF  $ydotoold_state == '${EMPTY}'
-        Confirmed that ydotoold is not running
-    ELSE
-        Log To Console    Stopping ydotool daemon
-        Run Command       systemctl stop ydotoold-persistent.service    sudo=True
-    END
+Get icon
+    [Documentation]    Copy an icon file to the test agent machine, then crop, resize and convert it to png.
+    [Arguments]        ${path}   ${icon_name}   ${crop}=0   ${background}=none   ${resize}=none   ${output_filename}=icon.png
+    SSHLibrary.Get File  ${path}/${icon_name}   ${ICONS_DIR}/icon.svg
+    Convert app icon  ${crop}   ${background}   ${resize}   input_file=${ICONS_DIR}/icon.svg  output_file=${ICONS_DIR}/${output_filename}
 
 Save login and logout icons
     [Documentation]         Save the icons that are used in login and logout
@@ -174,6 +154,34 @@ Save login and logout icons
     ${icons}                Run Command   find $(echo $XDG_DATA_DIRS | tr ':' ' ') -type d -name "icons" 2>/dev/null   rc_match=skip
     Get icon                ${icons}/hicolor/scalable/apps  com.system76.CosmicAppLibrary.svg  crop=0  background=black  output_filename=launcher.png
     Get icon                ${icons}/Cosmic/scalable/actions  system-lock-screen-symbolic.svg  background=black  output_filename=lock.png
+
+Save gui icons and icon path
+    [Documentation]         Save the icons that are used in GUI tests
+    Log To Console          Saving GUI test icons
+    ${icons}                Run Command   find $(echo $XDG_DATA_DIRS | tr ':' ' ') -type d -name "icons" 2>/dev/null   rc_match=skip
+    # Window controls
+    Get icon                ${icons}/Cosmic/scalable/actions  window-close-symbolic.svg  crop=0  background=white  output_filename=window-close.png
+    Negate app icon         ${ICONS_DIR}/window-close.png  ${ICONS_DIR}/window-close-neg.png
+    OperatingSystem.Copy File    ../test-files/ghaf-next.png    ${ICONS_DIR}/
+    OperatingSystem.Copy File    ../test-files/gala_signin_arrow.png    ${ICONS_DIR}/
+    OperatingSystem.Copy File    ../test-files/osk-toggle-off.png    ${ICONS_DIR}/
+    OperatingSystem.Copy File    ../test-files/osk-shift.png    ${ICONS_DIR}/
+    Get icon                ${icons}/Cosmic/scalable/actions    edit-clear-symbolic.svg    background=white    resize=20x20    output_filename=osk-backspace.png
+    Negate app icon         ${ICONS_DIR}/osk-backspace.png    ${ICONS_DIR}/osk-backspace.png
+    # Desktop
+    Get icon                ${icons}/Cosmic/scalable/actions  system-search-symbolic.svg  crop=0  background=white  output_filename=search.png
+    Negate app icon         ${ICONS_DIR}/search.png  ${ICONS_DIR}/search-neg.png
+    Get icon                ${icons}/Cosmic/scalable/actions  system-shutdown-symbolic.svg  crop=0  background=black  output_filename=power.png
+    Get icon                ${icons}/Cosmic/scalable/actions  system-suspend-symbolic.svg  crop=0  background=white  output_filename=suspend.png
+    Negate app icon         ${ICONS_DIR}/suspend.png  ${ICONS_DIR}/suspend-neg.png
+    # App icons
+    Get icon                ${icons}/Cosmic/scalable/actions    view-more-symbolic.svg   background=black   output_filename=wifi-view-more.png
+    Get icon                ${icons}/hicolor/scalable/apps  Zoom.svg  crop=0  background=black  resize=48x48  output_filename=${Zoom}[icon]
+    Get icon                ${icons}/hicolor/48x48/apps  com.system76.CosmicSettings.svg  background=black  output_filename=${COSMIC Settings}[icon]
+    Switch to vm            ${Trusted Browser}[VM]
+    ${open_normal_path}     Search nix store    open-normal
+    Get icon                ${open_normal_path}    ghaf-logo-512px.png  crop=0  background=black  resize=16x16  output_filename=open-normal-browser.png
+    [Teardown]              Switch to vm    ${GUI_VM}    user=${USER_LOGIN}
 
 Login to laptop
     [Documentation]   Log in to the laptop

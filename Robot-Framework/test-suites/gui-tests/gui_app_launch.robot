@@ -7,7 +7,7 @@ Documentation       Launch applications via GUI
 
 Library             Collections
 Resource            ../../resources/app_keywords.resource
-Resource            ../../resources/gui_keywords.resource
+Resource            ../../resources/gui.resource
 Resource            ../../resources/performance_data_processing.resource
 Resource            ../../resources/ssh_keywords.resource
 Variables           ../../lib/performance_thresholds.py
