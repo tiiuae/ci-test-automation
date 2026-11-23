@@ -6,7 +6,7 @@
 Library             ../lib/output_parser.py
 Resource            ../resources/common_keywords.resource
 Resource            ../resources/file_keywords.resource
-Resource            ../resources/gui_keywords.resource
+Resource            ../resources/gui.resource
 Resource            ../resources/service_keywords.resource
 Resource            ../resources/ssh_keywords.resource
 Variables           ../config/apps.json
