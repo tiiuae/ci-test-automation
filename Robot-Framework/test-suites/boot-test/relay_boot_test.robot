@@ -32,8 +32,8 @@ Verify booting after restart by power
     [Documentation]    Restart device by power and verify init service is running
     [Tags]             SP-T514  relayboot  orin-agx  orin-agx-64  orin-nx
     ${boot_start_time}    Get Time    epoch
-    Start UART Log Capture
     Reboot Orin
+    Start UART Log Capture
 
     Check If Device Is Up   retry=180s
 
