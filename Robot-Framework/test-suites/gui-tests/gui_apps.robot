@@ -131,7 +131,7 @@ Record screen with keyboard shortcut
     Open Folder In COSMIC Files    ${videos_dir}    Videos
     ${videos_before}    Get Videos Folder Recording List
     Start Screen Recording With Shortcut
-    ${recorded_video}   Wait Until Keyword Succeeds    30x    1s    Get New Saved Screen Recording    ${videos_before}
+    ${recorded_video}   Wait Until Keyword Succeeds    10x    1s    Get New Saved Screen Recording    ${videos_before}
     Stop Screen Recording With Shortcut
     Verify Video Is Visible In COSMIC Files    ${recorded_video}
     [Teardown]        Screen Recording Test Teardown
@@ -286,8 +286,7 @@ Get New Saved Screen Recording
     Remove Values From List    ${videos_after}    @{videos_before}
     Should Not Be Empty    ${videos_after}    New screen recording was not created under ${videos_dir}.
     ${recorded_video}      Set Variable    ${videos_after}[0]
-    Run Command            ls -la ${videos_dir}
-    Run Command            test -s '${recorded_video}'
+    Run Command            ls -la ${videos_dir}    # For debugging
     RETURN                 ${recorded_video}
 
 Verify Video Is Visible In COSMIC Files
@@ -296,6 +295,8 @@ Verify Video Is Visible In COSMIC Files
     ${recording_pattern}    Replace String    ${recorded_video_name}    ghaf-    ${EMPTY}
     Locate on screen   text    Videos    iterations=10    scale=2
     Locate on screen   text    ${recording_pattern}    iterations=15    scale=2    precision_percent=85
+    Run Command        ls -la ${videos_dir}    # For debugging
+    Run Command        test -s '${recorded_video}'
 
 Screen Recording Test Teardown
     Kill process by name    ${GPU Screen Recorder}[recording_process_name]    sudo=False    require_exists=False
