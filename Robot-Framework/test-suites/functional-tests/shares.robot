@@ -11,7 +11,7 @@ Resource            ../../resources/ssh_keywords.resource
 Suite Setup         Shares setup
 Test Template       File sharing test
 
-Test Tags           SP-T198  shares  bat  lenovo-x1  darter-pro  dell-7330
+Test Tags           shares  bat  lenovo-x1  darter-pro  dell-7330
 
 
 *** Test Cases ***
