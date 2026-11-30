@@ -92,6 +92,47 @@ class AIInvestigationTests(unittest.TestCase):
         }
         self.draft = self.output / "draft.json"
 
+    def test_shared_primary_error_only_accepts_related_suite_blocked_failures(self):
+        phase = self.report["targets"][0]["runs"][0]["phases"][0]
+        blocked = phase["tests"][1]
+        item = self.document["cases"][0]
+        item.update(primary_error="Primary reboot failure", related_test_urls=[blocked["url"]])
+        self.draft.write_text(json.dumps(self.document))
+        with self.assertRaisesRegex(ValueError, "suite-blocked FAIL"):
+            import_investigation(self.draft, self.report, self.output)
+        blocked.update(failure_origin="Parent suite fixture", failure_points=[],
+                       fixture_dependencies=[{"url": self.url + "phase/log.html#s1-k1"}])
+        self.document["input_digest"] = input_digest(self.report)
+        self.draft.write_text(json.dumps(self.document))
+        import_investigation(self.draft, self.report, self.output)
+        saved = json.loads((self.output / "ai-investigation.json").read_text())
+        self.assertEqual(saved["cases"][0]["primary_error"], "Primary reboot failure")
+        self.assertEqual(saved["cases"][0]["related_test_urls"], [blocked["url"]])
+        item["primary_error"] = ""
+        self.draft.write_text(json.dumps(self.document))
+        with self.assertRaisesRegex(ValueError, "primary_error must be nonempty"):
+            import_investigation(self.draft, self.report, self.output)
+
+    def test_related_tests_reject_shared_xml_url_without_losing_primary_assessment(self):
+        phase = self.report["targets"][0]["runs"][0]["phases"][0]
+        primary, blocked = phase["tests"][:2]
+        for test in phase["tests"]:
+            test["url"] = phase["xml_url"]
+        blocked.update(failure_origin="Parent suite fixture", failure_points=[],
+                       fixture_dependencies=[{"url": phase["xml_url"]}])
+        item = self.document["cases"][0]
+        item.update(primary_error="Primary reboot failure", related_test_urls=[blocked["url"]])
+        item["evidence"] = [{"url": primary["url"], "observation": "Primary failure in XML"}]
+        self.document["input_digest"] = input_digest(self.report)
+        self.draft.write_text(json.dumps(self.document))
+        with self.assertRaisesRegex(ValueError, "must uniquely identify"):
+            import_investigation(self.draft, self.report, self.output)
+        item.pop("related_test_urls")
+        self.draft.write_text(json.dumps(self.document))
+        import_investigation(self.draft, self.report, self.output)
+        saved = json.loads((self.output / "ai-investigation.json").read_text())
+        self.assertEqual(saved["cases"][0]["primary_error"], "Primary reboot failure")
+
     def test_packet_has_portable_context_without_raw_paths(self):
         packet = json.loads(prepare_packet(self.report, self.output).read_text())
         self.assertNotIn(str(self.output), json.dumps(packet))

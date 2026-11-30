@@ -1,25 +1,11 @@
 {# SPDX-FileCopyrightText: 2026 TII (SSRC) and the Ghaf contributors
    SPDX-License-Identifier: Apache-2.0 #}
-{% from 'macros.html' import artifacts with context %}
+{% from 'macros.html' import artifacts, assessment with context %}
 <h3>{{ link(test.url, test.name) }}</h3>
-<p><code class="error-message">{{ test.message|error_excerpt }}</code></p>
+<p><code class="error-message">{{ test|test_error_excerpt }}</code></p>
 {% set ai = test.get('ai_assessment') %}
-{% if ai %}
-<p class="finding">{{ ai.finding }}</p><p>{{ ai.explanation }}</p>
-<p class="meta">AI assessment · {{ ai.category }} · confidence: {{ ai.confidence }}</p>
-<p><strong>Recommendation:</strong> {{ ai.recommendation }}</p>
-<ul>{% for item in ai.evidence %}<li>{{ link(item.url, item.observation) }}</li>{% endfor %}</ul>
-{% for item in ai.evidence %}
-{% if 'evidence_id' in item %}
-<details><summary>Agent evidence provenance</summary><pre>{{ item|provenance }}</pre></details>
-{% endif %}
-{% endfor %}
-{% if ai.limitations %}<p class="secondary">Limitations: {{ ai.limitations|join('; ') }}</p>{% endif %}
-{% if ai.get('source_refs') %}
-<p class="meta">Source references: {% for item in ai.source_refs %}
-{{ link(item.url, item.revision[:12] ~ ': ' ~ item.note) }}{{ '; ' if not loop.last else '' }}
-{% endfor %}</p>
-{% endif %}
+{% if ai and not shared_ai %}
+{{ assessment(ai) }}
 <h4>Recorded facts and original evidence</h4>
 {% endif %}
 {% set facts = test.facts %}

@@ -46,6 +46,20 @@ same. Prepare a fresh packet and review affected conclusions when the digest cha
 | `evidence` | Nonempty array of objects with `observation` and either `url` or `evidence_id`. |
 | `source_refs` | Optional array of objects with nonempty `url`, `revision` and `note`. |
 | `summary` | Optional nonempty single-line text, at most 320 characters. No publication is triggered. |
+| `primary_error` | Optional nonempty text identifying a verified shared symptom for grouping. |
+| `related_test_urls` | Optional nonempty array of unique URLs for related suite-fixture-blocked FAIL tests. |
+
+Use `primary_error` only when evidence establishes that the case is affected by
+that failure. Original per-test errors remain visible; this field does not replace them.
+Set `related_test_urls` on the primary case, together with `primary_error`, to
+include blocked tests from the same configuration in the shared failure. These
+are existing test records, not additional finding case IDs. The summary omits
+their repeated suite error; the detailed report retains the original suite failures.
+
+Each related test URL must identify exactly one test execution in the configuration.
+Without `log.html`, tests can share the same `output.xml` URL. Omit `related_test_urls`
+in that case; the primary assessment can still be imported and suite fixture failures
+remain visible separately.
 
 Unless specified otherwise, required text is limited to 12,000 characters and
 URLs to 10,000. Category expresses attribution, not original test status.

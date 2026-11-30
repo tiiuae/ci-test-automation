@@ -1,10 +1,11 @@
 {# SPDX-FileCopyrightText: 2026 TII (SSRC) and the Ghaf contributors
    SPDX-License-Identifier: Apache-2.0 #}
 {% extends 'base.html' %}
-{% from 'macros.html' import notice, hardware_outcome with context %}
+{% from 'macros.html' import notice, hardware_outcome, failure_errors, shared_symptoms with context %}
 {% block title %}Nightly {{ date }} · Summary{% endblock %}
 {% block content %}
 <div id="summary-message"><p><strong>Nightly {{ date }}</strong></p>
+{{ shared_symptoms() }}
 {% for target in missing %}
 <p><br></p><p><strong>{{ target.name.removeprefix('packages.') }}</strong></p><p>{{ target.not_run_reason }}</p>
 {% endfor %}
@@ -16,14 +17,16 @@
 {% if run.metadata.get('status') == 'SKIPPED' %}
 <p>HW run skipped: {{ run.metadata.get('reason') or 'No reason recorded' }}</p>
 {% endif %}
-{% for test in configuration.failures %}
-{% set ai = test.get('ai_assessment') %}
-<p>{{ link(test.url, test.name) }}<br><code class="error-message">{{ test.message|error_excerpt }}</code><br>
+{% for group in configuration.failure_groups %}
+{% set ai = group.ai %}
+<p>
+{% set test = group.tests[0] %}
+{{ failure_errors(group.tests, show_tests=True) }}
 {% if ai %}AI assessment: {{ ai.get('summary', ai.get('slack_summary', ai.finding))|summary_excerpt }}{% else %}
 {{ test.facts.description }} Underlying cause is unknown.{% endif %}</p>
 {% endfor %}
 {% for phase in run.phases %}
-{% for issue in phase.suite_failures %}
+{% for issue in phase.suite_failures if issue.url not in configuration.grouped_suite_urls %}
 <p>{{ link(issue.url, issue.suite ~ ' ' ~ issue.stage ~ ': ' ~ issue.message) }}</p>
 {% endfor %}
 {% for error in phase.execution_errors if error.level != 'WARN' %}
@@ -41,7 +44,7 @@
 {% if run.gaps %}<p>Some evidence is unavailable; see the full report.</p>{% endif %}
 {% endfor %}
 {% if report.collection_gaps %}{{ notice('Artifact collection incomplete', report.collection_gaps) }}{% endif %}
-{% if not visible and not missing and not report.collection_gaps %}
+{% if not visible and not shared_failures and not missing and not report.collection_gaps %}
 <p>No failures or incomplete checks found in the collected HW results.</p>
 {% endif %}
 </div>

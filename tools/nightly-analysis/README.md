@@ -21,6 +21,11 @@ The [repository skill](../../.agents/skills/analyze-ghaf-run/SKILL.md) collects 
 selected run, investigates failures and returns links to both reports. It uses
 only that run and relevant sources by default. To also compare available saved
 runs, add `--use-local-history`; this is a skill option, not a CLI argument.
+The skill defaults to 31 days and accepts any positive period, including one day.
+Request a period in plain language or add `--history-days 7` alongside
+`--use-local-history` for seven days. The helper accepts `--days 7`.
+If fewer saved runs are available, it uses those runs and reports actual coverage
+and gaps. It does not download additional runs.
 
 ## Run the CLI
 
@@ -46,6 +51,33 @@ Two reports are generated:
 - `report.html`: original errors, setup/body/teardown, suite fixtures, recorded
   execution, evidence, skips, collection limits and applicable AI findings.
 - `summary.html`: a short summary.
+
+Device headings include the recorded HW setup, such as `Lenovo X1 (release)`.
+The renderer uses each job's effective test-agent host, falling back to the
+initial cached Robot configuration; absent, conflicting or unrecognized hosts
+produce `(setup unknown)`. Host provenance is shown in the full report.
+The nightly name, build variant and artifact server do not determine the setup.
+
+Matching test names and errors across HW jobs appear once under “Failures across
+targets”, with affected configurations and links to individual evidence. These
+are shared symptoms; a common cause still needs investigation. Generated timestamps
+in file paths are normalized for grouping; other error details must match, or use
+the same investigator-supplied `primary_error`.
+Original messages remain in the individual evidence. Identical AI
+assessments within a configuration are also grouped. Validated `primary_error`
+and `related_test_urls` let findings describe a verified cascade once, retaining
+all raw errors and evidence in the detailed report.
+The summary omits configuration sections whose failures are fully covered by a
+shared group. Configurations with other errors or collection gaps remain visible.
+For each cross-target group, the summary shows the first test's unchanged error
+as an example, labels its configuration and links similar failures on the other
+configurations. The full report retains every test's original error and evidence.
+If only some grouped tests were investigated, the remaining tests are marked as
+unreviewed and the AI assessment applies only to the reviewed tests.
+
+Single-test error excerpts use recorded failing keywords from the test setup/body
+when available, falling back to the original message. Later test teardown errors
+remain in the full original error and failure locations.
 
 Results preserve Robot's recorded statuses and retry attempts. The execution
 trace is bounded; inspect the linked original logs for complete context. Missing

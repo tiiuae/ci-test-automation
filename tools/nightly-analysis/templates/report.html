@@ -1,7 +1,7 @@
 {# SPDX-FileCopyrightText: 2026 TII (SSRC) and the Ghaf contributors
    SPDX-License-Identifier: Apache-2.0 #}
 {% extends 'base.html' %}
-{% from 'macros.html' import notice, hardware_outcome with context %}
+{% from 'macros.html' import notice, hardware_outcome, assessment, failure_errors, test_host, shared_symptoms with context %}
 {% block content %}
 <h1>HW nightly · {{ date }}</h1>
 {% if report.get('upstream') %}<p class="meta">Nightly build #{{ report.upstream.build }}</p>{% endif %}
@@ -16,6 +16,7 @@
 <p class="secondary">Saved AI investigation was not applied: {{ ai_state.message }}.
 Re-investigate the current evidence; recorded facts are shown below.</p>
 {% endif %}
+{{ shared_symptoms(detailed=True) }}
 {% for target in missing %}
 <section><h2>{{ target.name.removeprefix('packages.') }}</h2><p>{{ target.not_run_reason }}</p>
 <p>{{ link(target.url, 'Artifacts') }}</p></section>
@@ -24,9 +25,23 @@ Re-investigate the current evidence; recorded facts are shown below.</p>
 {% set run = configuration.run %}
 {% set target = configuration.target %}
 <section id="configuration-{{ loop.index }}"><h2>{{ configuration.title }}</h2>
+{{ test_host(configuration.host, detailed=True) }}
 <p class="meta">{{ link(run.metadata.get('job', {}).get('url', ''), 'HW build') }} ·
 {{ link(target.url, 'Artifacts') }} · Ghaf {{ (target.manifest.get('source', {}).get('revision', 'unknown')|string)[:12] }}</p>
-{% for test in configuration.failures %}{% include 'failure.html' %}{% endfor %}
+{% for incident in configuration.shared_failures %}
+<p>See <a href="#{{ incident.id }}">{{ incident.name }} · failure across targets</a>.</p>
+{% endfor %}
+{% for group in configuration.failure_groups %}
+{% set shared_ai = group.tests|length > 1 %}
+{% if shared_ai %}
+<h3>Shared failure · {{ group.tests|length }} tests</h3>
+<p>{{ failure_errors(group.tests, show_tests=True) }}</p>
+{{ assessment(group.ai) }}
+<details><summary>Individual test errors and evidence</summary>
+{% endif %}
+{% for test in group.tests %}{% include 'failure.html' %}{% endfor %}
+{% if shared_ai %}</details>{% endif %}
+{% endfor %}
 {% if configuration.dependent.get('Execution stopped') %}
 <p class="secondary">{{ configuration.dependent['Execution stopped'] }} remaining tests were not executed after the run was interrupted.</p>
 {% endif %}
