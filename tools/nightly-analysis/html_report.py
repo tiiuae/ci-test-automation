@@ -5,10 +5,12 @@
 from collections import Counter, defaultdict
 from datetime import datetime
 from html import escape
+from io import BytesIO
 from pathlib import Path, PurePosixPath
 import json
 import re
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
+import xml.etree.ElementTree as ET
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 from markupsafe import Markup
@@ -16,12 +18,12 @@ from markupsafe import Markup
 from report_output import redact, redact_data, write_html, write_json
 from factual_report import collection_notices, evidence_linker, recorded_outcome, refresh_facts
 from robot_evidence import short_error
-from ai_investigation import attach_investigation
+from ai_investigation import attach_investigation, suite_blocked_tests
 
 
 def error_excerpt(message):
     """Keep the actual assertion/command error ahead of the interpretation."""
-    primary = re.split(r"\s+Also keyword teardown failed:", message, maxsplit=1)[
+    primary = re.split(r"\s+Also (?:keyword )?teardown failed:", message, maxsplit=1)[
         0
     ].strip()
     primary = re.sub(
@@ -36,6 +38,16 @@ def error_excerpt(message):
     if stderr and stderr[1].strip():
         primary = stderr[1].strip()
     return short_error(primary)
+
+
+def test_error_excerpt(test):
+    """Show failed setup/body keywords before any later cleanup errors."""
+    messages = dict.fromkeys(
+        error_excerpt(point["message"])
+        for point in test.get("primary_points", [])
+        if point.get("message", "").strip()
+    )
+    return "\n".join(messages) or error_excerpt(test["message"])
 
 
 def link(url, text):
@@ -79,6 +91,136 @@ def display_name(metadata):
     if metadata.get("secureboot"):
         variants.append("Secure Boot")
     return name + (" · " + " · ".join(variants) if variants else "")
+
+
+def error_groups(tests):
+    """Deduplicate original messages without replacing them with an AI description."""
+    groups = {}
+    for test in tests:
+        groups.setdefault(test["message"], []).append(test)
+    return groups
+
+
+def failure_groups(tests):
+    """Share identical assessments within a configuration, retaining each test's evidence."""
+    groups = {}
+    for index, test in enumerate(tests):
+        ai = test.get("ai_assessment")
+        key = json.dumps(
+            {k: v for k, v in ai.items() if k not in ("case_id", "evidence", "related_test_urls")}, sort_keys=True
+        ) if ai else index
+        group = groups.setdefault(key, {"tests": [], "ai": dict(ai, evidence=[]) if ai else None})
+        group["tests"].append(test)
+        if ai:
+            for item in ai["evidence"]:
+                if item not in group["ai"]["evidence"]:
+                    group["ai"]["evidence"].append(item)
+    return list(groups.values())
+
+
+def config_locations(path):
+    """Read only the initial Robot config keyword, never infer a host from a journal."""
+    with path.open("rb") as stream:
+        prefix = stream.read(512 * 1024)
+    try:
+        for _, element in ET.iterparse(BytesIO(prefix), events=("end",)):
+            if element.tag == "test":
+                break
+            if element.tag != "kw" or element.get("name") != "Read Config":
+                continue
+            if not any((arg.text or "").endswith("/test_config.json") for arg in element.findall("arg")):
+                continue
+            locations = set()
+            for message in element.iter("msg"):
+                text = message.text or ""
+                if re.match(r"^\$\{(?:file_data|source_data)\} = \{[\"']addresses[\"']\s*:", text):
+                    locations.update(re.findall(r"[\"']location[\"']\s*:\s*[\"']([\w.-]{1,253})[\"']", text))
+            return locations
+    except ET.ParseError:
+        pass
+    return set()
+
+
+def testagent_host(report, run, output):
+    name = run["metadata"].get("effective_testagent_host")
+    if isinstance(name, str) and re.fullmatch(r"[\w.-]{1,253}", name):
+        return {"name": name, "source": "Published HW metadata", "url": "", "note": ""}
+    base = urlsplit(report["source_url"])
+    cache = (output / "cache").resolve()
+    found = {}
+    for phase in run["phases"]:
+        url = phase["xml_url"]
+        parsed = urlsplit(url)
+        path, root = unquote(parsed.path), unquote(base.path)
+        if (parsed.scheme, parsed.netloc) != (base.scheme, base.netloc) or not path.startswith(root):
+            continue
+        local = (cache / path[len(root):]).resolve()
+        if not local.is_relative_to(cache) or not local.is_file():
+            continue
+        try:
+            for location in config_locations(local):
+                found[location] = url
+        except OSError:
+            continue
+    if len(found) == 1:
+        name, url = next(iter(found.items()))
+        return {"name": name, "source": "Robot config excerpt", "url": url,
+                "note": "The logged test_config.json location identifies the configured host; "
+                        "the actual Jenkins node was not recorded in published metadata."}
+    return {"name": "unknown", "source": "Conflicting Robot config locations" if found else "Host not recorded",
+            "url": "", "note": "CI environment and build variant do not identify the test host."}
+
+
+def setup_label(host):
+    """Recognize recorded agent selectors/hostnames, never the CI controller."""
+    name = host["name"].lower().split(".")[0]
+    match = re.fullmatch(r"(?:(?:uae-)?testagent\d*-)?(release|prod|dev|dbg)", name)
+    return match[1] if match else "setup unknown"
+
+
+def symptom_error(message):
+    """Ignore generated timestamps in paths while retaining assertion values."""
+    return re.sub(
+        r"(/(?:[^\s'\"<>]*[/_-])?)\d{4}-\d{2}-\d{2}[_T]\d{2}[-:]\d{2}[-:]\d{2}(?=[._/\s'\"]|$)",
+        r"\1<timestamp>", message,
+    )
+
+
+def shared_failure_groups(configurations):
+    """Group exact or investigator-normalized symptoms across HW jobs."""
+    candidates = defaultdict(list)
+    for configuration in configurations:
+        configuration["shared_failures"] = []
+        for group in configuration["failure_groups"]:
+            primary = (group["ai"] or {}).get("primary_error")
+            errors = tuple(sorted((test["name"], symptom_error(test["message"])) for test in group["tests"]))
+            if primary or any(message.strip() for _, message in errors):
+                key = ("primary", primary) if primary else ("exact", errors)
+                candidates[key].append((configuration, group))
+    shared = []
+    for key, members in candidates.items():
+        if len({id(configuration) for configuration, _ in members}) < 2:
+            continue
+        names = list(dict.fromkeys(test["name"] for _, group in members for test in group["tests"]))
+        message = key[1] if key[0] == "primary" else "\n".join(dict.fromkeys(error for _, error in key[1]))
+        incident = {"id": f"shared-failure-{len(shared) + 1}", "name": "; ".join(names),
+                    "message": message, "members": [], "assessments": []}
+        for configuration, group in members:
+            incident["members"].extend(
+                {"title": configuration["title"], "test": test, "reviewed": bool(group["ai"])}
+                for test in group["tests"]
+            )
+            configuration["failure_groups"].remove(group)
+            if incident not in configuration["shared_failures"]:
+                configuration["shared_failures"].append(incident)
+        incident["assessments"] = [group["ai"] for group in failure_groups(
+            [member["test"] for member in incident["members"]]
+        ) if group["ai"]]
+        incident["partial_review"] = bool(incident["assessments"]) and any(
+            not member["reviewed"] for member in incident["members"]
+        )
+        shared.append(incident)
+    return shared
 
 
 def render(report, output, link=link, without_ai=False):
@@ -142,21 +284,51 @@ def render(report, output, link=link, without_ai=False):
                 if known else short_error(test["message"]) or "No skip reason recorded"
             )
             groups[reason].append(test)
-        status = run["metadata"].get("status")
-        show_summary = bool(
-            failures or dependent or run["gaps"]
-            or any(p["suite_failures"] or any(e["level"] != "WARN" for e in p["execution_errors"])
-                   for p in run["phases"])
-            or status != "SUCCESS"
-        )
+        grouped_failures = failure_groups([test for test, _ in failures])
+        grouped_suite_urls = set()
+        grouped_tests = set()
+        blocked = suite_blocked_tests(run)
+        suite_urls = Counter(issue["url"] for phase in run["phases"] for issue in phase["suite_failures"])
+        for group in grouped_failures:
+            related = {
+                url for test in group["tests"] for url in test.get("ai_assessment", {}).get("related_test_urls", [])
+            }
+            for url in sorted(related - grouped_tests):
+                if url in blocked:
+                    test = blocked[url]
+                    group["tests"].append(test)
+                    grouped_tests.add(url)
+                    grouped_suite_urls.update(
+                        item["url"] for item in test["fixture_dependencies"] if suite_urls[item["url"]] == 1
+                    )
+                    dependent["Parent suite fixture"] -= 1
+        host = testagent_host(report, run, output)
         configurations.append({
-            "target": target, "run": run, "title": display_name(run["metadata"]),
-            "failures": [test for test, _ in failures], "skip_groups": groups,
+            "target": {"url": target["url"], "manifest": target["manifest"]},
+            "run": run, "title": f"{display_name(run['metadata'])} ({setup_label(host)})",
+            "host": host,
+            "skip_groups": groups,
+            "failure_groups": grouped_failures, "grouped_suite_urls": grouped_suite_urls,
             "dependent": dependent, "has_tests": any(p["tests"] for p in run["phases"]),
-            "show_summary": show_summary,
         })
+    shared_failures = shared_failure_groups(configurations)
+    for configuration in configurations:
+        run = configuration["run"]
+        status = run["metadata"].get("status")
+        configuration["show_summary"] = bool(
+            configuration["failure_groups"] or any(configuration["dependent"].values()) or run["gaps"]
+            or any(
+                any(issue["url"] not in configuration["grouped_suite_urls"] for issue in phase["suite_failures"])
+                or any(error["level"] != "WARN" for error in phase["execution_errors"])
+                for phase in run["phases"]
+            )
+            or status not in ("SUCCESS", "FAILURE")
+            or (status == "FAILURE" and not configuration["shared_failures"])
+        )
     context = {
-        "report": report, "date": date, "configurations": configurations,
+        "shared_failures": shared_failures,
+        "report": {key: value for key, value in report.items() if key != "targets"},
+        "date": date, "configurations": configurations,
         "missing": [t for t in report["targets"] if t.get("not_run_reason")],
         "link": link,
     }
@@ -168,7 +340,8 @@ def render(report, output, link=link, without_ai=False):
         lstrip_blocks=True,
     )
     environment.filters.update(
-        error_excerpt=error_excerpt, short_error=short_error, redact=redact,
+        error_groups=error_groups,
+        error_excerpt=error_excerpt, test_error_excerpt=test_error_excerpt, short_error=short_error, redact=redact,
         summary_excerpt=lambda value: " ".join(value.split())[:320],
         basename=lambda value: PurePosixPath(value).name,
         provenance=lambda item: json.dumps({"sha256": item["sha256"], **item["provenance"]}, indent=2),

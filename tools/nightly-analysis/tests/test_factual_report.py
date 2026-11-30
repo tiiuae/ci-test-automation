@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 TII (SSRC) and the Ghaf contributors
 # SPDX-License-Identifier: Apache-2.0
 
+from copy import deepcopy
 from html.parser import HTMLParser
 from io import StringIO
 import json
@@ -8,13 +9,14 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from robot import run
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
-from html_report import render
+from html_report import error_excerpt, render
 from factual_report import evidence_linker
-from robot_evidence import parse_robot
+from robot_evidence import parse_robot, short_error
 
 
 class FactualReportTests(unittest.TestCase):
@@ -42,6 +44,244 @@ class FactualReportTests(unittest.TestCase):
         }
         return phase
 
+    def test_same_symptom_across_targets_is_listed_once_with_setups(self):
+        self.collect("""*** Test Cases ***
+Recorder
+    Fail    Shared recording symptom
+Other failure
+    Fail    Different symptom
+""")
+        target = self.report["targets"][0]
+        first = target["runs"][0]
+        first["metadata"].update(target="lenovo-x1", effective_testagent_host="prod")
+        second = deepcopy(first)
+        second["metadata"].update(target="system76-darp", effective_testagent_host="release")
+        second["metadata"]["job"]["url"] = "https://jenkins.example/job/ghaf-hw-test/124/"
+        second["phases"][0]["tests"] = second["phases"][0]["tests"][:1]
+        second["phases"][0]["counts"] = {"FAIL": 1}
+        target["runs"].append(second)
+        render(self.report, self.output, without_ai=True)
+        summary = (self.output / "summary.html").read_text()
+        detail = (self.output / "report.html").read_text()
+        for content in (summary, detail):
+            self.assertIn("Failures across targets", content)
+            self.assertIn("Lenovo X1 (prod)", content)
+            self.assertIn("Darter Pro (release)", content)
+            self.assertIn("Different symptom", content)
+        self.assertEqual(summary.count("Shared recording symptom"), 1)
+        self.assertNotIn('<strong>Darter Pro (release)</strong>', summary)
+        self.assertIn('<strong>Lenovo X1 (prod)</strong>', summary)
+        self.assertNotIn('failure across targets</a>', summary)
+        self.assertIn('<h2>Darter Pro (release)</h2>', detail)
+        self.assertIn("Individual test errors and evidence", detail)
+        stored = json.loads((self.output / "analysis.json").read_text())
+        self.assertEqual(stored["counts"], {"FAIL": 3})
+
+    def test_shared_failures_keep_independent_configuration_problems_visible(self):
+        for problem in ("gap", "suite", "execution", "aborted"):
+            with self.subTest(problem=problem):
+                phase = self.collect("*** Test Cases ***\nRecorder\n    Fail    Shared symptom\n")
+                target = self.report["targets"][0]
+                first = target["runs"][0]
+                first["metadata"]["target"] = "lenovo-x1"
+                other = deepcopy(first)
+                other["metadata"]["target"] = "system76-darp"
+                target["runs"].append(other)
+                if problem == "gap":
+                    first["gaps"].append("Missing diagnostics")
+                elif problem == "suite":
+                    phase["suite_failures"].append({
+                        "url": self.xml_url, "suite": "Suite", "stage": "teardown", "message": "Cleanup failed",
+                    })
+                elif problem == "execution":
+                    phase["execution_errors"].append({"level": "ERROR", "message": "Execution error"})
+                else:
+                    first["metadata"]["status"] = "ABORTED"
+                render(self.report, self.output, without_ai=True)
+                summary = (self.output / "summary.html").read_text()
+                self.assertIn('<strong>Lenovo X1 (setup unknown)</strong>', summary)
+                self.assertNotIn('<strong>Darter Pro (setup unknown)</strong>', summary)
+
+    def test_shared_primary_error_has_one_summary_without_empty_configuration_sections(self):
+        phase = self.collect("*** Test Cases ***\nRecorder\n    Fail    Original recorder error\n")
+        test = phase["tests"][0]
+        test["ai_assessment"] = {
+            "case_id": "first", "finding": "Recorder compatibility issue", "summary": "Search MKV recordings.",
+            "primary_error": "Normalized recorder error", "explanation": "The output format changed.",
+            "category": "test", "confidence": "high", "recommendation": "Update discovery",
+            "limitations": [], "evidence": [{"url": test["url"], "observation": "Recorder process"}],
+        }
+        target = self.report["targets"][0]
+        first = target["runs"][0]
+        first["metadata"]["target"] = "lenovo-x1"
+        other = deepcopy(first)
+        other["metadata"]["target"] = "system76-darp"
+        target["runs"].append(other)
+        with patch("html_report.attach_investigation"):
+            render(self.report, self.output)
+        summary = (self.output / "summary.html").read_text()
+        detail = (self.output / "report.html").read_text()
+        self.assertEqual(summary.count("Search MKV recordings."), 1)
+        self.assertEqual(summary.count("Original recorder error"), 1)
+        self.assertNotIn("Normalized recorder error", summary)
+        self.assertNotIn("Recorded test results:", summary)
+        self.assertNotIn("No failures or incomplete checks", summary)
+        self.assertIn("Lenovo X1", summary)
+        self.assertIn("Darter Pro", summary)
+        self.assertIn("Normalized recorder error", detail)
+        self.assertIn("Original recorder error", detail)
+
+    def test_shared_assessment_keeps_all_original_errors_in_full_report(self):
+        phase = self.collect(
+            "*** Test Cases ***\nDevice ID\n    Fail    Device ID mismatch: actual != expected\n"
+            "Hostname\n    Fail    NetVM hostname mismatch: actual != expected\n"
+        )
+        for index, test in enumerate(phase["tests"]):
+            test["ai_assessment"] = {
+                "case_id": str(index), "finding": "One identity discrepancy", "summary": "Check board identity.",
+                "primary_error": "Identity mismatch", "explanation": "Both assertions concern the same identity.",
+                "category": "undetermined", "confidence": "medium", "recommendation": "Inspect identity inputs",
+                "limitations": [], "evidence": [{"url": test["url"], "observation": test["message"]}],
+            }
+        target = self.report["targets"][0]
+        target["runs"].append(deepcopy(target["runs"][0]))
+        with patch("html_report.attach_investigation"):
+            render(self.report, self.output)
+        summary = (self.output / "summary.html").read_text()
+        detail = (self.output / "report.html").read_text()
+        for test in phase["tests"]:
+            self.assertIn(test["message"], detail)
+        self.assertEqual(summary.count(phase["tests"][0]["message"]), 1)
+        self.assertNotIn(phase["tests"][1]["message"], summary)
+        self.assertEqual(summary.count("Check board identity."), 1)
+        self.assertNotIn("Recorded test results:", summary)
+
+    def test_shared_symptom_does_not_extend_ai_to_an_unreviewed_configuration(self):
+        phase = self.collect("*** Test Cases ***\nRecorder\n    Fail    Shared recorder symptom\n")
+        first = self.report["targets"][0]["runs"][0]
+        first["metadata"]["target"] = "lenovo-x1"
+        other = deepcopy(first)
+        other["metadata"]["target"] = "system76-darp"
+        other_phase = other["phases"][0]
+        other_phase["xml_url"] = self.xml_url.replace("regression", "other")
+        other_phase["log_url"] = other_phase["xml_url"].replace("output.xml", "log.html")
+        other_phase["tests"][0]["url"] = other_phase["log_url"] + "#" + phase["tests"][0]["id"]
+        self.report["targets"][0]["runs"].append(other)
+        phase["tests"][0]["ai_assessment"] = {
+            "finding": "Lenovo-specific conclusion", "summary": "Investigated Lenovo only",
+            "explanation": "Only the Lenovo evidence was investigated.",
+            "category": "test", "confidence": "medium", "recommendation": "Inspect Darter separately",
+            "limitations": [], "evidence": [{"url": phase["tests"][0]["url"], "observation": "Lenovo error"}],
+        }
+        with patch("html_report.attach_investigation"):
+            render(self.report, self.output)
+        for filename in ("report.html", "summary.html"):
+            content = (self.output / filename).read_text()
+            self.assertIn("Underlying cause is unknown (no AI assessment)", content)
+            self.assertIn("Darter Pro", content)
+            self.assertIn("Lenovo", content)
+        summary = (self.output / "summary.html").read_text()
+        self.assertIn("AI assessment for reviewed tests only", summary)
+        self.assertEqual(summary.count("Investigated Lenovo only"), 1)
+
+    def test_investigator_primary_error_groups_variable_details(self):
+        from html_report import shared_failure_groups
+        configurations = []
+        for index in range(2):
+            test = {"name": "Recorder", "message": f"Missing /tmp/recording-{index}.mkv",
+                    "ai_assessment": {"case_id": str(index), "primary_error": "Recording file missing",
+                                      "finding": "Recorder failed", "evidence": []}}
+            configurations.append({"title": f"Device {index} (prod)", "failure_groups": [
+                {"tests": [test], "ai": test["ai_assessment"]}]})
+        shared = shared_failure_groups(configurations)
+        self.assertEqual(len(shared), 1)
+        self.assertEqual(len(shared[0]["assessments"]), 1)
+        self.assertEqual(shared[0]["message"], "Recording file missing")
+        self.assertEqual(len(shared[0]["members"]), 2)
+        self.assertTrue(all(not item["failure_groups"] for item in configurations))
+
+    def test_cross_target_cascades_keep_all_tests_and_distinct_assessments(self):
+        from html_report import shared_failure_groups
+        configurations = []
+        for index in range(2):
+            ai = {"primary_error": "Reboot failed", "finding": f"Device-specific evidence {index}", "evidence": []}
+            tests = [{"name": "Reboot", "message": "Failed", "ai_assessment": ai},
+                     {"name": f"Dependent {index}", "message": "Suite setup failed"}]
+            configurations.append({"title": f"Device {index}", "failure_groups": [{"tests": tests, "ai": ai}]})
+        shared = shared_failure_groups(configurations)
+        self.assertEqual(len(shared), 1)
+        self.assertEqual(len(shared[0]["members"]), 4)
+        self.assertEqual(len(shared[0]["assessments"]), 2)
+        self.assertFalse(shared[0]["partial_review"])
+        self.assertTrue(all(not item["failure_groups"] for item in configurations))
+
+    def test_file_timestamps_are_normalized_but_assertion_values_are_preserved(self):
+        from html_report import shared_failure_groups, symptom_error
+        configurations = []
+        for time in ("20-57-04", "22-38-34"):
+            test = {"name": "Recorder", "message": f"Empty /home/user/Videos/recording_2026-11-29_{time}.mkv"}
+            configurations.append({"title": time, "failure_groups": [{"tests": [test], "ai": None}]})
+        shared = shared_failure_groups(configurations)
+        self.assertEqual(len(shared), 1)
+        self.assertIn("recording_<timestamp>.mkv", shared[0]["message"])
+        self.assertIn("20-57-04", shared[0]["members"][0]["test"]["message"])
+        assertion = "Expected '2026-11-29_20-57-04', got '2026-11-29_22-38-34'"
+        self.assertEqual(symptom_error(assertion), assertion)
+        assertion = "Expected 'build_2026-11-29_20-57-04', got 'build_2026-11-29_22-38-34'"
+        self.assertEqual(symptom_error(assertion), assertion)
+
+    def test_summary_uses_first_original_error_as_example_with_links_to_other_tests(self):
+        self.collect(
+            "*** Test Cases ***\nRecorder\n"
+            "    Fail    Empty /home/user/Videos/recording_2026-11-29_20-57-04.mkv (return code 1)\n"
+            "Assertion\n    Fail    Expected timestamp 2026-11-29_20-57-04\n"
+        )
+        first = self.report["targets"][0]["runs"][0]
+        first["metadata"]["target"] = "lenovo-x1"
+        recorder = first["phases"][0]["tests"][0]
+        recorder["ai_assessment"] = {
+            "finding": "Recording remains empty", "primary_error": "Empty recording",
+            "explanation": "Both recordings remain empty despite different output filenames.",
+            "category": "undetermined", "confidence": "high", "recommendation": "Inspect recorder logs",
+            "limitations": [], "evidence": [{"url": recorder["url"], "observation": "Empty file"}],
+        }
+        other = deepcopy(first)
+        other["metadata"]["target"] = "system76-darp"
+        for test in other["phases"][0]["tests"]:
+            test["message"] = test["message"].replace("20-57-04", "22-38-34")
+            for field in ("failure_points", "primary_points"):
+                for point in test[field]:
+                    point["message"] = point["message"].replace("20-57-04", "22-38-34")
+            test["url"] = test["url"].replace("regression/", "other/")
+        other["phases"][0]["tests"][0]["message"] = "Empty /different/output.mkv (return code 1)"
+        self.report["targets"][0]["runs"].append(other)
+        with patch("html_report.attach_investigation"):
+            render(self.report, self.output)
+        summary = (self.output / "summary.html").read_text()
+        detail = (self.output / "report.html").read_text()
+        self.assertIn("Example: Lenovo X1 (setup unknown)", summary)
+        self.assertIn("Similar failures on:", summary)
+        self.assertIn("Darter Pro (setup unknown)", summary)
+        self.assertNotIn("&lt;timestamp&gt;", summary)
+        self.assertEqual(summary.count(recorder["message"]), 1)
+        self.assertNotIn(other["phases"][0]["tests"][0]["message"], summary)
+        for run in (first, other):
+            recorder, assertion = run["phases"][0]["tests"]
+            self.assertIn(recorder["message"], detail)
+            self.assertIn(assertion["message"], summary)
+            for test in (recorder, assertion):
+                published = test["url"].replace(self.run_base, self.job + "artifact/")
+                self.assertIn(published, summary)
+
+    def test_different_full_errors_are_not_grouped_by_truncated_excerpt(self):
+        from html_report import shared_failure_groups
+        def configuration(message):
+            return {"title": "Device (prod)", "failure_groups": [
+                {"tests": [{"name": "Recorder", "message": message}], "ai": None}]}
+        configurations = [configuration("x" * 1000 + "a"), configuration("x" * 1000 + "b")]
+        self.assertEqual(shared_failure_groups(configurations), [])
+        self.assertTrue(all(item["failure_groups"] for item in configurations))
+
     def test_interrupted_tests_are_grouped_without_hiding_the_fatal_failure(self):
         self.collect("""*** Test Cases ***
 Fatal failure
@@ -58,6 +298,161 @@ Blocked two
         self.assertNotIn(">Blocked one</a>", summary)
         self.assertNotIn(">Blocked two</a>", summary)
 
+    def test_identical_assessments_share_text_but_keep_individual_errors_and_links(self):
+        phase = self.collect("""*** Test Cases ***
+First blocked test
+    Fail    First original error
+Second blocked test
+    Fail    Second original error
+Different explanation
+    Fail    Third original error
+Unreviewed
+    Fail    First original error
+""")
+        for index, test in enumerate(phase["tests"][:3]):
+            test["ai_assessment"] = {
+                "case_id": str(index), "finding": "Shared finding", "summary": "Shared summary",
+                "explanation": "Same blocker" if index < 2 else "Different blocker",
+                "category": "test", "confidence": "high", "recommendation": "Check recorder",
+                "limitations": [], "evidence": [{"url": test["url"], "observation": test["name"]}],
+            }
+        with patch("html_report.attach_investigation"):
+            render(self.report, self.output)
+        detail = (self.output / "report.html").read_text()
+        summary = (self.output / "summary.html").read_text()
+        self.assertEqual(detail.count("Shared failure · 2 tests"), 1)
+        self.assertEqual(detail.count('<p class="finding">Shared finding</p>'), 2)
+        self.assertEqual(summary.count("Shared summary"), 2)
+        self.assertIn("Underlying cause is unknown", summary)
+        for test in phase["tests"]:
+            url = self.job + "artifact/Robot-Framework/test-suites/regression/log.html#" + test["id"]
+            self.assertIn(url, detail)
+            self.assertIn(url, summary)
+            self.assertEqual(summary.count(f'>{test["name"]}</a>'), 1)
+            self.assertIn(test["message"], detail)
+            self.assertIn(test["message"], summary)
+        stored = json.loads((self.output / "analysis.json").read_text())
+        self.assertEqual(stored["counts"], {"FAIL": 4})
+
+    def test_identical_grouped_errors_list_each_test_once(self):
+        phase = self.collect(
+            "*** Test Cases ***\nFirst check\n    Fail    Shared original error\n"
+            "Second check\n    Fail    Shared original error\n"
+        )
+        for test in phase["tests"]:
+            test["ai_assessment"] = {
+                "finding": "One issue", "summary": "Shared explanation", "explanation": "Same observed symptom",
+                "category": "undetermined", "confidence": "medium", "recommendation": "Inspect logs",
+                "limitations": [], "evidence": [{"url": test["url"], "observation": "Recorded failure"}],
+            }
+        with patch("html_report.attach_investigation"):
+            render(self.report, self.output)
+        summary = (self.output / "summary.html").read_text()
+        for test in phase["tests"]:
+            self.assertEqual(summary.count(f'>{test["name"]}</a>'), 1)
+        self.assertEqual(summary.count("Shared original error"), 1)
+        self.assertEqual(summary.count("Shared explanation"), 1)
+
+    def test_related_suite_tests_share_assessment_and_keep_original_errors(self):
+        phase = self.collect("""*** Test Cases ***
+Reboot check
+    Fail    Soft reboot failed.
+Later check
+    Fail    Downstream login timeout
+Suite-blocked check
+    Fail    Parent suite setup failed
+""")
+        primary, downstream, blocked = phase["tests"]
+        fixture = {"id": "s1-k1", "suite": "Blocked suite", "stage": "setup",
+                   "url": self.xml_url.replace("output.xml", "log.html#s1-k1")}
+        blocked.update(failure_points=[], failure_origin="Parent suite fixture", fixture_dependencies=[fixture])
+        phase["suite_failures"].append({**fixture, "message": "Suite fixture failure details"})
+        for index, test in enumerate((primary, downstream)):
+            test["ai_assessment"] = {
+                "case_id": str(index), "finding": "Reboot availability cascade", "summary": "Five checks blocked",
+                "explanation": "Later checks cannot connect after the failed reboot.",
+                "primary_error": "Soft reboot failed.", "category": "undetermined", "confidence": "high",
+                "recommendation": "Inspect boot logs", "limitations": [],
+                "evidence": [{"url": test["url"], "observation": test["name"]}],
+            }
+        primary["ai_assessment"]["related_test_urls"] = [blocked["url"]]
+        with patch("html_report.attach_investigation"):
+            render(self.report, self.output)
+        summary = (self.output / "summary.html").read_text()
+        detail = (self.output / "report.html").read_text()
+        self.assertEqual(summary.count("Soft reboot failed."), 1)
+        self.assertEqual(summary.count("Five checks blocked"), 1)
+        self.assertIn("Soft reboot failed.", detail)
+        self.assertEqual(summary.count("Downstream login timeout"), 1)
+        self.assertEqual(summary.count("Parent suite setup failed"), 1)
+        self.assertIn(">Suite-blocked check</a>", summary)
+        self.assertIn("Shared failure · 3 tests", detail)
+        self.assertIn("Downstream login timeout", detail)
+        self.assertIn("Suite fixture failure details", detail)
+        self.assertNotIn("Suite fixture failure details", summary)
+        stored = json.loads((self.output / "analysis.json").read_text())
+        self.assertEqual(stored["counts"], {"FAIL": 3})
+
+    def test_grouped_xml_only_test_does_not_hide_a_different_suite_failure(self):
+        phase = self.collect("*** Test Cases ***\nPrimary\n    Fail    Primary error\nBlocked\n    Fail    Blocked\n")
+        primary, blocked = phase["tests"]
+        phase["tests"] = [primary]
+        phase["counts"] = {"FAIL": 1}
+        xml_url = self.xml_url.replace("regression/output.xml", "other/output.xml")
+        fixture = {"id": "s1-k1", "suite": "Blocked suite", "stage": "setup", "url": xml_url}
+        blocked.update(url=xml_url, failure_points=[], failure_origin="Parent suite fixture",
+                       fixture_dependencies=[fixture])
+        other_phase = dict(phase, xml_url=xml_url, log_url=None, tests=[blocked], suite_failures=[
+            {**fixture, "message": "Related suite setup failure"},
+            {**fixture, "id": "s2-k1", "suite": "Other suite", "message": "Independent suite failure"},
+        ])
+        self.report["targets"][0]["runs"][0]["phases"].append(other_phase)
+        primary["ai_assessment"] = {
+            "finding": "One blocker", "summary": "Primary and blocked test", "explanation": "Observed dependency",
+            "primary_error": "Primary error", "related_test_urls": [xml_url],
+            "category": "undetermined", "confidence": "medium", "recommendation": "Inspect logs",
+            "limitations": [], "evidence": [{"url": primary["url"], "observation": "Primary failure"}],
+        }
+        with patch("html_report.attach_investigation"):
+            render(self.report, self.output)
+        summary = (self.output / "summary.html").read_text()
+        self.assertIn("Independent suite failure", summary)
+        self.assertIn(">Blocked</a>", summary)
+
+    def test_xml_only_related_url_never_selects_an_unrelated_test(self):
+        for first_status in ("PASS", "FAIL"):
+            with self.subTest(first_status=first_status):
+                first_body = "No Operation" if first_status == "PASS" else "Fail    Independent error"
+                phase = self.collect(
+                    "*** Test Cases ***\nFirst test\n    " + first_body
+                    + "\nPrimary\n    Fail    Primary error\nBlocked\n    Fail    Parent suite setup failed\n",
+                    log=False,
+                )
+                first, primary, blocked = phase["tests"]
+                fixture = {"id": "s1-k1", "suite": "Blocked suite", "stage": "setup", "url": self.xml_url}
+                blocked.update(failure_origin="Parent suite fixture", failure_points=[],
+                               fixture_dependencies=[fixture])
+                phase["suite_failures"].append({**fixture, "message": "Suite fixture error"})
+                primary["ai_assessment"] = {
+                    "finding": "Primary finding", "explanation": "Observed primary failure",
+                    "primary_error": "Primary error", "related_test_urls": [blocked["url"]],
+                    "category": "undetermined", "confidence": "high", "recommendation": "Inspect XML",
+                    "limitations": [], "evidence": [{"url": primary["url"], "observation": "Primary failure"}],
+                }
+                # Defend rendering of older annotations as well as validating new imports.
+                with patch("html_report.attach_investigation"):
+                    render(self.report, self.output)
+                summary = (self.output / "summary.html").read_text()
+                detail = (self.output / "report.html").read_text()
+                self.assertEqual(summary.count(">Primary</a>"), 1)
+                self.assertEqual(summary.count(">First test</a>"), int(first_status == "FAIL"))
+                self.assertIn("Suite fixture error", summary)
+                self.assertIn("Suite fixture error", detail)
+                self.assertIn("Primary finding", detail)
+                self.assertNotIn("Shared failure ·", detail)
+                stored = json.loads((self.output / "analysis.json").read_text())
+                self.assertEqual(stored["counts"], {"PASS": 1, "FAIL": 2} if first_status == "PASS" else {"FAIL": 3})
+
     def test_render_masks_sensitive_text_from_older_saved_analysis(self):
         phase = self.collect("""*** Test Cases ***
 Failure
@@ -69,6 +464,21 @@ Failure
         render(self.report, self.output)
         for name in ("report.html", "summary.html", "analysis.json"):
             self.assertNotIn(secret, (self.output / name).read_text())
+
+    def test_summary_shows_setup_and_detail_keeps_host_source(self):
+        self.collect("""*** Test Cases ***
+Failure
+    Fail    Original error
+""")
+        self.report["targets"][0]["runs"][0]["metadata"]["effective_testagent_host"] = "testagent-release"
+        render(self.report, self.output)
+        detail = (self.output / "report.html").read_text()
+        self.assertIn("Host: testagent-release", detail)
+        self.assertIn("Published HW metadata", detail)
+        summary = (self.output / "summary.html").read_text()
+        self.assertIn("(release)", summary)
+        self.assertNotIn("Host:", summary)
+        self.assertNotIn("Published HW metadata", summary)
 
     def test_facts_and_job_links_preserve_identity_without_diagnosis_rules(self):
         phase = self.collect("""*** Test Cases ***
@@ -185,6 +595,52 @@ Independent cleanup
         summary = (self.output / "summary.html").read_text()
         self.assertNotIn("Secondary:", summary)
         self.assertIn("Companion Robot log.html is unavailable", (self.output / "report.html").read_text())
+
+    def test_teardown_text_cannot_replace_the_primary_error(self):
+        for separator in ("Also teardown failed:", "Also keyword teardown failed:"):
+            for primary, expected in (("Failed to connect via serial.", "Failed to connect via serial."),
+                                      ("No open connection.", "No open connection")):
+                with self.subTest(separator=separator, primary=primary):
+                    message = primary + "\n\n" + separator + "\nNo open connection.\nError: Recorder log missing"
+                    self.assertEqual(short_error(message), expected)
+                    self.assertEqual(error_excerpt(message), expected)
+
+    def test_summary_keeps_nested_body_failures_ahead_of_teardown(self):
+        phase = self.collect("""*** Test Cases ***
+Suspend and wake up from power menu
+    Run Keyword And Ignore Error    Fail    Handled probe failure
+    Run Keyword And Continue On Failure    Fail    Failed to connect via serial. Cannot execute host command.
+    Fail    The device is available only via serial after suspend, but SSH is required.
+    [Teardown]    Cleanup
+*** Keywords ***
+Cleanup
+    [Setup]    Fail    No open connection.
+    No Operation
+""")
+        original = phase["tests"][0]["message"]
+        render(self.report, self.output)
+        for name in ("summary.html", "report.html"):
+            content = (self.output / name).read_text()
+            prominent = content.split('<code class="error-message">', 1)[1].split("</code>", 1)[0]
+            self.assertIn("Failed to connect via serial. Cannot execute host command.", prominent)
+            self.assertIn("The device is available only via serial after suspend, but SSH is required.", prominent)
+            self.assertNotIn("No open connection", prominent)
+            self.assertNotIn("Handled probe failure", prominent)
+        self.assertIn(original, (self.output / "report.html").read_text())
+        self.assertEqual(phase["tests"][0]["status"], "FAIL")
+
+    def test_setup_and_teardown_only_failures_keep_the_correct_stage(self):
+        for setup in (True, False):
+            with self.subTest(setup=setup):
+                self.collect("*** Test Cases ***\nUnavailable\n"
+                             + ("    [Setup]    Fail    Setup connection failed\n" if setup else "")
+                             + "    No Operation\n    [Teardown]    Fail    Cleanup connection failed\n")
+                render(self.report, self.output)
+                summary = (self.output / "summary.html").read_text()
+                prominent = summary.split('<code class="error-message">', 1)[1].split("</code>", 1)[0]
+                self.assertIn("Setup connection failed" if setup else "Cleanup connection failed", prominent)
+                if setup:
+                    self.assertNotIn("Cleanup connection failed", prominent)
 
     def test_legacy_grouping_is_not_trusted_without_extracted_dependencies(self):
         phase = self.collect("""*** Test Cases ***

@@ -40,6 +40,31 @@ read-only comparison with available saved runs. Record identities, comparable
 configurations, evidence and coverage limits. It does not authorize collecting
 other runs. Personal memory/skills remain excluded. No history service is needed.
 
+When enabled, use the requested history period, including a single day. The
+default is 31 days; any positive number of days is valid. Honor a period requested
+in natural language or through the optional skill flag `--history-days N`. Pass that
+number to the helper's `--days N`; `--history-days` is not a nightly-analyze CLI
+argument. After collection, prepare the factual comparison with:
+
+```bash
+nix develop --command python tools/nightly-analysis/local_history.py \
+  --output "$NIGHTLY_OUTPUT" --history-root "$HISTORY_ROOT" --days 31
+```
+
+Replace `31` with the requested number of days, for example `1`, `7` or `90`.
+Use the user's saved regression archive root (normally `~/Reports/ghaf-nightly`).
+Read `history-comparison.json`: it includes all saved runs in the window and
+PASS/FAIL/SKIP observations for the selected run's failing test names. If there
+are no runs in the requested period, it uses the same number of days ending
+at the latest saved run before the selected run. Inspect comparable target,
+variant, setup, phase and revisions, including successful controls; verify changed names/tags in original
+archives when needed. Read the original evidence for relevant matches. Do not
+reuse saved AI conclusions. State requested and actual date coverage, missing
+days and any gap before the selected run in the findings and final response.
+A partial archive is a limitation, not evidence that a failure was absent.
+If the requested period exceeds available history, use the available runs and
+report their actual coverage; do not reject the comparison.
+
 ## Collect and investigate
 
 ```bash

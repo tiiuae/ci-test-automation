@@ -47,3 +47,90 @@ Result collection status: {{ metadata.status }}.
 </ul></details>
 {% endif %}
 {%- endmacro %}
+
+
+{% macro failure_errors(members, show_tests=False) -%}
+{% set errors = members|error_groups %}
+{% for message, tests in errors.items() %}
+{% if show_tests or errors|length > 1 %}
+{% for test in tests %}{{ link(test.url, test.name) }}{{ ', ' if not loop.last else '' }}{% endfor %}:<br>
+{% endif %}
+<code class="error-message">{{ message if members|length > 1 else tests[0]|test_error_excerpt }}</code><br>
+{% endfor %}
+{%- endmacro %}
+
+{% macro test_host(host, detailed=False) -%}
+<p class="meta">Host: {{ host.name }} · {{ host.source }}</p>
+{% if detailed and host.note %}<p class="meta">{{ host.note }}</p>{% endif %}
+{%- endmacro %}
+
+{% macro assessment(ai) -%}
+<p class="finding">{{ ai.finding }}</p><p>{{ ai.explanation }}</p>
+<p class="meta">AI assessment · {{ ai.category }} · confidence: {{ ai.confidence }}</p>
+<p><strong>Recommendation:</strong> {{ ai.recommendation }}</p>
+<ul>{% for item in ai.evidence %}<li>{{ link(item.url, item.observation) }}</li>{% endfor %}</ul>
+{% for item in ai.evidence %}
+{% if 'evidence_id' in item %}
+<details><summary>Agent evidence provenance</summary><pre>{{ item|provenance }}</pre></details>
+{% endif %}
+{% endfor %}
+{% if ai.limitations %}<p class="secondary">Limitations: {{ ai.limitations|join('; ') }}</p>{% endif %}
+{% if ai.get('source_refs') %}
+<p class="meta">Source references: {% for item in ai.source_refs %}
+{{ link(item.url, item.revision[:12] ~ ': ' ~ item.note) }}{{ '; ' if not loop.last else '' }}
+{% endfor %}</p>
+{% endif %}
+{%- endmacro %}
+
+
+{% macro shared_symptoms(detailed=False) -%}
+{% if shared_failures %}
+<section><h2>Failures across targets</h2>
+<p class="meta">Repeated symptoms across HW jobs; a common root cause is not established by matching errors alone.</p>
+{% for incident in shared_failures %}
+<div id="{{ incident.id }}"><h3>{{ incident.name }}</h3>
+{% if detailed %}
+<pre class="error-message">{{ incident.message }}</pre>
+{% set members = incident.members %}
+<p>Affected configurations:<br>
+{% else %}
+{% set example = incident.members[0] %}
+<p>Example: {{ example.title }} · {{ link(example.test.url, example.test.name) }}
+{% if incident.partial_review and not example.reviewed %}
+· Underlying cause is unknown (no AI assessment).
+{% endif %}</p>
+<pre class="error-message">{{ example.test.message }}</pre>
+{% set members = incident.members[1:] %}
+<p>Similar failures on:<br>
+{% endif %}
+{% for member in members %}
+{{ member.title }} · {{ link(member.test.url, member.test.name) }}
+{% if incident.partial_review and not member.reviewed %}
+· Underlying cause is unknown (no AI assessment).
+{% endif %}<br>
+{% endfor %}</p>
+{% if detailed %}
+{% if incident.assessments|length == 1 and not incident.partial_review %}
+{{ assessment(incident.assessments[0]) }}
+{% endif %}
+<details><summary>Individual test errors and evidence</summary>
+{% set shared_ai = incident.assessments|length == 1 and not incident.partial_review %}
+{% for member in incident.members %}
+<h4>{{ member.title }}</h4>
+{% set test = member.test %}{% include 'failure.html' %}
+{% endfor %}
+</details>
+{% else %}
+{% if incident.assessments|length == 1 %}
+{% set ai = incident.assessments[0] %}
+<p>AI assessment{% if incident.partial_review %} for reviewed tests only{% endif %}:
+{{ ai.get('summary', ai.get('slack_summary', ai.finding))|summary_excerpt }}</p>
+{% elif incident.assessments %}
+<p>Per-target AI assessments differ; see individual evidence in the full report.</p>
+{% else %}<p>Underlying cause is unknown.</p>{% endif %}
+{% endif %}
+</div>
+{% endfor %}
+</section>
+{% endif %}
+{%- endmacro %}

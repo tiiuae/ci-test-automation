@@ -66,11 +66,11 @@ def failed_keywords(node):
 
 
 def short_error(message):
-    primary = message.split("\n\nAlso keyword teardown failed:", 1)[0].strip()
+    primary = re.split(r"\s+Also (?:keyword )?teardown failed:", message, maxsplit=1)[0].strip()
     if "No open connection" in primary:
         return (
             "No open connection in teardown"
-            if "teardown" in message.lower()
+            if "teardown" in primary.lower()
             else "No open connection"
         )
     if "Test execution stopped due to a fatal error" in primary:

@@ -46,6 +46,22 @@ Keep independent body errors visible even when a suite teardown also fails.
 Similar messages and nearby timestamps do not establish a causal cascade.
 Preserve all PASS/FAIL/SKIP statuses and attempts.
 
+Both reports group matching test names and errors across HW jobs as repeated
+symptoms and list affected configurations with their setups. Generated
+timestamps in file paths are ignored for matching; original errors are retained.
+Matching text does not establish one cause or prove that every scheduled target
+was affected.
+For matching symptoms with varying paths, timestamps or other incidental
+details, supply the same concise `primary_error` after inspecting each case. This
+also joins verified cascades across targets, even when the affected test sets differ.
+Investigate the shared symptom across those targets; retain distinct explanations
+when evidence differs. For a verified cascade within one configuration, reuse the
+same assessment and `primary_error`, with validated `related_test_urls` for tests
+blocked by a suite fixture. Raw errors and individual evidence remain available.
+Partial AI coverage is labelled per test; a shared symptom does not extend a
+reviewed case's conclusion to unreviewed cases. The detailed report retains the
+original suite fixture failures even when their affected tests are grouped.
+
 Candidates are FAIL tests with failure_origin `Test or its fixture`. Standalone
 suite/pre-Robot failures have no importable case IDs. Inspect available fixture,
 job reason, result.json and published console records; save unsupported findings
@@ -99,7 +115,12 @@ retains evidence after remote log expiry; provenance shape does not prove truth.
 Compare other saved runs only when `--use-local-history` was explicitly enabled
 for the skill. Record run identities, comparable configurations, sources and
 coverage. Matching symptoms do not establish a common cause or regression onset.
-Personal memory/skills remain excluded. Do not collect additional runs.
+Use the skill's `local_history.py` comparison with the requested positive number
+of days (31 by default), including successful controls. One day is valid. Set the
+helper's `--days N` (skill flag: `--history-days N`) to the requested period.
+Use all available runs within that window, even if the archive is shorter than
+requested, and report actual dates and gaps. Personal memory/skills remain
+excluded. Do not collect additional runs.
 
 ## Save and import
 

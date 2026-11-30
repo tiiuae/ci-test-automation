@@ -6,6 +6,7 @@ This module never calls a model. An interactive agent supplies the sidecar.
 Validation checks provenance/shape, not the truth of the supplied reasoning.
 """
 
+from collections import Counter
 from copy import deepcopy
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -31,6 +32,18 @@ def cases(report):
                             (phase["xml_url"] + "\n" + test["id"]).encode()
                         ).hexdigest()[:20]
                         yield case_id, target, run, phase, test
+
+
+def suite_blocked_tests(run):
+    """Return only blocked tests whose evidence URL identifies one execution."""
+    tests = [test for phase in run["phases"] for test in phase["tests"]]
+    counts = Counter(test["url"] for test in tests)
+    return {
+        test["url"]: test for test in tests
+        if counts[test["url"]] == 1 and test["status"] == "FAIL"
+        and test.get("failure_origin") == "Parent suite fixture"
+        and test.get("fixture_dependencies") and not test.get("failure_points")
+    }
 
 
 def input_digest(report):
@@ -184,8 +197,10 @@ def validate(document, report, evidence_root=None):
     if not isinstance(records, list) or not records:
         raise ValueError("AI investigation needs at least one case")
     available = {cid: (phase, test) for cid, _, _, phase, test in cases(report)}
+    case_runs = {cid: run for cid, _, run, _, _ in cases(report)}
     supplementary = validate_supplementary(document, available, evidence_root)
     seen = set()
+    related_seen = set()
     for item in records:
         if not isinstance(item, dict):
             raise ValueError("AI case must be an object")
@@ -195,6 +210,20 @@ def validate(document, report, evidence_root=None):
         seen.add(cid)
         for field in ("finding", "explanation", "recommendation"):
             required_text(item, field)
+        if "primary_error" in item:
+            required_text(item, "primary_error")
+        if "related_test_urls" in item:
+            required_text(item, "primary_error")
+            related = item["related_test_urls"]
+            blocked = suite_blocked_tests(case_runs[cid])
+            if (not isinstance(related, list) or not related
+                    or not all(isinstance(url, str) and url in blocked for url in related)
+                    or len(set(related)) != len(related) or related_seen.intersection(related)):
+                raise ValueError(
+                    "related_test_urls must uniquely identify suite-blocked FAIL tests in the same configuration; "
+                    "omit this field when tests share an XML URL without log.html"
+                )
+            related_seen.update(related)
         for field in ("summary", "slack_summary"):
             if field in item:
                 summary = required_text(item, field, 320)
