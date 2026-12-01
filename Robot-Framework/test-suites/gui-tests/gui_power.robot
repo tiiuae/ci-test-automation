@@ -71,6 +71,11 @@ Reboot from power menu
     Log               Reboot took ${elapsed} seconds   console=True
 
     IF    ${elapsed} > ${reboot_limit}
+        ${switchbot_retry_time}    Get Switchbot Retry Time    # Always zero on Lenovo; SwitchBot is only used on Darter here.
+        IF    ${elapsed} - ${switchbot_retry_time} <= ${reboot_limit}
+            Log Error    SwitchBot retry delay    Reboot took ${elapsed}s, including ${switchbot_retry_time}s of SwitchBot retries.
+            Skip         Reboot took too long: ${elapsed} seconds, including ${switchbot_retry_time} seconds of SwitchBot retries.
+        END
         Skip If Gui-vm Timed Out On Previous Boot   message=Reboot took too long: ${elapsed} seconds (expected < ${reboot_limit})
     END
     Should Not Be True    ${elapsed} > ${reboot_limit}    msg=Reboot took too long: ${elapsed} seconds (expected < ${reboot_limit})
