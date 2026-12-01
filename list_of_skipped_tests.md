@@ -4,6 +4,7 @@
 
 | DATE SET   | TEST CASE                              | TICKET / Additional Data                                                | Error Log Context      |
 | ---------- | -------------------------------------- | ----------------------------------------------------------------------- | ---------------------- |
+| 02.12.2026 | Reboot from power menu (Darter)        | Skip if SwitchBot retry delay alone explains exceeding the reboot limit | SwitchBot retry delay  |
 | 01.12.2026 | Account lockout after failed GUI login | SSRCSP-9341                                                             | Faillock failure       |
 | 27.11.2026 | New Window Header Follows Focus        | SSRCSP-9281                                                             |                        |
 | 23.11.2026 | Check Grafana logs                     | SSRCSP-8202                                                             | Rate limit             |
