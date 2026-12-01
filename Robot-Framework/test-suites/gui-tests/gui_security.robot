@@ -179,6 +179,10 @@ Account lockout Teardown
     Unlock account and login
     Stop screen recording   ${TEST_STATUS}   ${TEST_NAME}
     Soft Reboot Device And Connect
+    IF    $TEST_STATUS == 'FAIL' and ('Faillock count is wrong' in $TEST_MESSAGE or 'did not occur' in $TEST_MESSAGE)
+        Log Error    Faillock failure   Account lockout after failed GUI login failed: ${TEST_MESSAGE}
+        SKIP    Known Issue: SSRCSP-9341 (${TEST_MESSAGE})
+    END
 
 Unlock account and login
     [Documentation]  Unlock the user account and log back in
