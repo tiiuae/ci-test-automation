@@ -5,6 +5,7 @@
 *** Settings ***
 Documentation       Network load power consumption tests
 
+Library             ../../lib/NetworkPowerMeasurements.py
 Library             Collections
 Library             OperatingSystem
 Library             Process
@@ -18,15 +19,9 @@ Suite Setup         Run Keywords    Check Network Power Iperf Server Variables
 
 
 *** Variables ***
-${MIRROR_BENCH_WINDOW}           90
-${MIRROR_BENCH_TIMEOUT}          300
-${IPERF_SERVER_TIMEOUT}          420
-${POWER_LOG_TIMEOUT}             540
-
 ${MIRROR_BENCH_ITERATIONS}       1
-${MIRROR_BENCH_START_ATTEMPTS}   5
-${MIRROR_BENCH_START_INTERVAL}   5s
-${MIRROR_BENCH_SCRIPT}           ${CURDIR}/run-mirror-bench.sh
+${NETWORK_POWER_MIRROR_STATE}    ${EMPTY}
+${NETWORK_POWER_INTERFACE}       ${EMPTY}
 ${LOCAL_IPERF_SERVER}            ${EMPTY}
 ${MIRROR_BENCH_IPERF_SERVER}     ${EMPTY}
 ${IPERF_SERVER_CONNECTION}       ${EMPTY}
@@ -37,16 +32,21 @@ ${IPERF_SERVER_LOCK_ACQUIRED}    ${False}
 
 *** Test Cases ***
 Measure Physical Power During Mirror Network Load
-    [Documentation]    Measure external power for 60s idle, mirroring ON, mirroring OFF, and idle after.
+    [Documentation]    Measure external power during idle, verified mirroring ON/OFF iperf loads, and idle after.
     [Tags]             network-load-power  lab-only
-    [Setup]            Run Keywords    Require Power Measurement Agent
-    ...                AND             Prepare Network Power Iperf Server
+    [Setup]            Require Power Measurement Agent
+
+    Set Test Variable    ${MIRROR_BENCH_WINDOW}    180
+    Set Network Power Timeouts
+    Prepare Network Power Iperf Server
+    Prepare Network Power Load
 
     Start Required Power Measurement    ${BUILD_ID}-mirror-network-load    timeout=${POWER_LOG_TIMEOUT}
+    Log Clock Offset
 
-    Set timestamp       physical_idle_start
+    Set timestamp    physical_idle_start    exclude_millis=no
     Wait                ${MIRROR_BENCH_WINDOW}
-    Set timestamp       physical_idle_end
+    Set timestamp    physical_idle_end    exclude_millis=no
 
     Run Mirror Bench And Measure Load Window
     ...    physical_mirroring_on_start
@@ -55,11 +55,18 @@ Measure Physical Power During Mirror Network Load
     ...    physical_mirroring_off_end
     ...    physical_mirror_bench_end
 
-    Set timestamp       physical_idle_after_start
+    Set timestamp    physical_idle_after_start    exclude_millis=no
     Wait                ${MIRROR_BENCH_WINDOW}
-    Set timestamp       physical_idle_after_end
+    Set timestamp    physical_idle_after_end    exclude_millis=no
+
+    ${plot_events}    ${physical_idle_start}    ${physical_idle_end}
+    ...    ${physical_idle_after_start}    ${physical_idle_after_end}
+    ...    Validate Network Power Timeline
+    ...    ${physical_idle_start}    ${physical_idle_end}
+    ...    ${physical_idle_after_start}    ${physical_idle_after_end}
 
     Get power record    ${BUILD_ID}-mirror-network-load.csv
+    Plot Network Power Results    ${plot_events}    ${LOGGED_PARAMS_DIR}${BUILD_ID}-mirror-network-load.csv
     ${idle_before_power}    Calculate average power over interval
     ...                 ${BUILD_ID}-mirror-network-load
     ...                 ${physical_idle_start}
@@ -76,36 +83,31 @@ Measure Physical Power During Mirror Network Load
     ...                 ${BUILD_ID}-mirror-network-load
     ...                 ${physical_idle_after_start}
     ...                 ${physical_idle_after_end}
-    &{plot_events}      Create Dictionary
-    Set To Dictionary   ${plot_events}    ${physical_idle_start}              Idle
-    Set To Dictionary   ${plot_events}    ${physical_mirroring_on_start}      Iperf mirroring on
-    Set To Dictionary   ${plot_events}    ${physical_mirroring_off_start}     Iperf mirroring off
-    Set To Dictionary   ${plot_events}    ${physical_idle_after_start}        Idle
     Log                 Physical idle before average power: ${idle_before_power} mW    console=True
     Log                 Physical iperf mirroring on average power: ${mirroring_on_power} mW    console=True
     Log                 Physical iperf mirroring off average power: ${mirroring_off_power} mW    console=True
     Log                 Physical idle after average power: ${idle_after_power} mW    console=True
-    Generate power plot
-    ...    ${BUILD_ID}-mirror-network-load
-    ...    Network load effect on power consumption
-    ...    ${plot_events}
     [Teardown]         Physical Power Test Teardown
 
 Measure BAT0 Power During Mirror Network Load
-    [Documentation]    Measure BAT0-reported power for 60s idle and 60s during mirror benchmark network load.
+    [Documentation]    Measure BAT0 power during idle and verified mirroring ON/OFF iperf loads.
     ...                This test case if meant for local reference measurement only when external power measurement
     ...                equipment is not available.
     ...                To be run on battery, charger unplugged (otherwise bat0 does not represent power consumption)
     [Tags]             network-load-bat0
-    [Setup]            Run Keywords    Multiply Test Timing Variables    2
-    ...                AND             Require BAT0 Discharging
-    ...                AND             Prepare Network Power Iperf Server
+    [Setup]            Require BAT0 Discharging
+
+    Set Test Variable    ${MIRROR_BENCH_WINDOW}    180
+    Set Network Power Timeouts
+    Prepare Network Power Iperf Server
+    Prepare Network Power Load
 
     Start BAT0 power logging    timeout=${POWER_LOG_TIMEOUT}    overwrite=true
+    Log Clock Offset
 
-    Set timestamp       bat0_idle_start
+    Set timestamp    bat0_idle_start    exclude_millis=no
     Wait                ${MIRROR_BENCH_WINDOW}
-    Set timestamp       bat0_idle_end
+    Set timestamp    bat0_idle_end    exclude_millis=no
 
     Run Mirror Bench And Measure Load Window
     ...    bat0_mirroring_on_start
@@ -114,16 +116,20 @@ Measure BAT0 Power During Mirror Network Load
     ...    bat0_mirroring_off_end
     ...    bat0_mirror_bench_end
 
-    Set timestamp       bat0_idle_after_start
+    Set timestamp    bat0_idle_after_start    exclude_millis=no
     Wait                ${MIRROR_BENCH_WINDOW}
-    Set timestamp       bat0_idle_after_end
+    Set timestamp    bat0_idle_after_end    exclude_millis=no
 
-    &{plot_events}      Create Dictionary
-    Set To Dictionary   ${plot_events}    ${bat0_idle_start}              Idle
-    Set To Dictionary   ${plot_events}    ${bat0_mirroring_on_start}      Iperf mirroring on
-    Set To Dictionary   ${plot_events}    ${bat0_mirroring_off_start}     Iperf mirroring off
-    Set To Dictionary   ${plot_events}    ${bat0_idle_after_start}        Idle
-    Plot BAT0 power log    ${plot_events}
+    Switch to vm    ${HOST}
+    ${plot_events}    ${bat0_idle_start}    ${bat0_idle_end}
+    ...    ${bat0_idle_after_start}    ${bat0_idle_after_end}
+    ...    Validate Network Power Timeline
+    ...    ${bat0_idle_start}    ${bat0_idle_end}
+    ...    ${bat0_idle_after_start}    ${bat0_idle_after_end}
+
+    Kill process by name    bat0_power_logger    True    ${False}
+    SSHLibrary.Get File    /tmp/bat0_power_logger.csv    ${LOGGED_PARAMS_DIR}bat0_power_logger.csv
+    Plot Network Power Results    ${plot_events}    ${LOGGED_PARAMS_DIR}bat0_power_logger.csv    1000
     ${idle_before_power}      Calculate BAT0 average power over interval    ${bat0_idle_start}    ${bat0_idle_end}
     ${mirroring_on_power}     Calculate BAT0 average power over interval
     ...                       ${bat0_mirroring_on_start}
@@ -142,16 +148,11 @@ Measure BAT0 Power During Mirror Network Load
 
 
 *** Keywords ***
-Multiply Test Timing Variables
-    [Arguments]    ${multiplier}=1
-    IF  ${multiplier} == 1
-        RETURN
-    END
-    ${mirror_bench_window}      Evaluate    int(${MIRROR_BENCH_WINDOW} * ${multiplier})
-    ${mirror_bench_timeout}     Evaluate    int(${MIRROR_BENCH_TIMEOUT} * ${multiplier})
-    ${iperf_server_timeout}     Evaluate    int(${IPERF_SERVER_TIMEOUT} * ${multiplier})
-    ${power_log_timeout}        Evaluate    int(${POWER_LOG_TIMEOUT} * ${multiplier})
-    Set Test Variable    ${MIRROR_BENCH_WINDOW}      ${mirror_bench_window}
+Set Network Power Timeouts
+    [Documentation]    Allow 60s per iperf phase and another 60s for setup and measurement overhead.
+    ${mirror_bench_timeout}     Evaluate    int($MIRROR_BENCH_WINDOW) + 60
+    ${iperf_server_timeout}     Evaluate    int($MIRROR_BENCH_WINDOW) + 2 * $mirror_bench_timeout + 60
+    ${power_log_timeout}        Evaluate    2 * int($MIRROR_BENCH_WINDOW) + 2 * $mirror_bench_timeout + 60
     Set Test Variable    ${MIRROR_BENCH_TIMEOUT}     ${mirror_bench_timeout}
     Set Test Variable    ${IPERF_SERVER_TIMEOUT}     ${iperf_server_timeout}
     Set Test Variable    ${POWER_LOG_TIMEOUT}        ${power_log_timeout}
@@ -175,6 +176,71 @@ Require BAT0 Discharging
         SKIP    BAT0 status is ${battery_status}; run this test without charger connected.
     END
 
+Prepare Network Power Load
+    Should Be Equal As Integers    ${MIRROR_BENCH_ITERATIONS}    1
+    ...    Network power tests require exactly one ON/OFF pair.
+    Switch to vm    ${NET_VM}
+    ${state}    Run Command    systemctl is-active ids-mirror    rc_match=skip
+    Should Match Regexp    ${state}    ^(active|inactive)$
+    Set Test Variable    ${NETWORK_POWER_MIRROR_STATE}    ${state}
+    Run Command    command -v iperf3
+    IF  '${LOCAL_IPERF_SERVER}' != '${EMPTY}'
+        ${server}    Run Command    printf '%s' "$SSH_CONNECTION" | cut -d ' ' -f 1
+        Should Not Be Empty    ${server}    Cannot determine Robot runner address for local iperf3 server.
+        Set Test Variable    ${MIRROR_BENCH_IPERF_SERVER}    ${server}
+        ${probe}    Run Process    iperf3    -c    ${server}    -t    1    -b    1M
+        ...    timeout=10s    on_timeout=kill
+        IF  ${probe.rc} != 0
+            Start Process    iperf3    -s    -B    ${server}    alias=network-power-iperf-server
+            ...    stdout=${OUTPUT_DIR}/network-power-iperf-server.log    stderr=STDOUT
+            Sleep    1s
+            ${running}    Process.Is Process Running    network-power-iperf-server
+            Should Be True    ${running}    Could not start local iperf3 server; check port 5201.
+        END
+    END
+    ${server}    Evaluate    shlex.quote($MIRROR_BENCH_IPERF_SERVER)    modules=shlex
+    ${route}    Run Command    ip -j route get ${server}
+    ${interface}    Evaluate    shlex.quote(json.loads($route)[0]['dev'])    modules=json,shlex
+    Set Test Variable    ${NETWORK_POWER_INTERFACE}    ${interface}
+    Set Network Power Mirroring    active
+
+Set Network Power Mirroring
+    [Arguments]    ${state}
+    Switch to vm    ${NET_VM}
+    ${action}    Set Variable If    '${state}' == 'active'    start    stop
+    ${previous_log_level}    Set Log Level    NONE
+    TRY
+        Run Command    systemctl ${action} ids-mirror    sudo=True
+    FINALLY
+        Set Log Level    ${previous_log_level}
+    END
+    Verify Network Power Mirroring    ${state}
+
+Verify Network Power Mirroring
+    [Arguments]    ${expected}
+    ${state}    Run Command    systemctl is-active ids-mirror    rc_match=skip
+    Should Be Equal    ${state}    ${expected}    Unexpected mirroring service state.
+    IF  '${NETWORK_POWER_INTERFACE}' != '${EMPTY}'
+        Run Command    tc -s filter show dev ${NETWORK_POWER_INTERFACE} ingress
+        ${filters}    Run Command    tc -s filter show dev ${NETWORK_POWER_INTERFACE} egress
+        IF  '${expected}' == 'active'
+            Should Match Regexp    ${filters}    (?i)mirred.*mirror to device mirror
+        ELSE
+            Should Not Match Regexp    ${filters}    (?i)mirred.*mirror to device mirror
+        END
+    END
+
+Log Clock Offset
+    [Documentation]    Check synchronization of clocks once; otherwise rely on lab NTP synchronization.
+    TRY
+        ${before}    DateTime.Get Current Date    UTC    result_format=epoch
+        ${remote}    Run Command    date +%s.%N    timeout=5
+        ${after}    DateTime.Get Current Date    UTC    result_format=epoch
+        Log Network Power Clock Offset    ${remote}    ${before}    ${after}
+    EXCEPT    AS    ${message}
+        Log    Could not read power recorder clock: ${message}    WARN
+    END
+
 Run Mirror Bench And Measure Load Window
     [Arguments]
     ...    ${mirroring_on_start_timestamp}
@@ -182,91 +248,56 @@ Run Mirror Bench And Measure Load Window
     ...    ${mirroring_off_start_timestamp}
     ...    ${mirroring_off_end_timestamp}
     ...    ${bench_end_timestamp}=${EMPTY}
-    ${safe_test_name}     Replace String    ${TEST NAME}    ${SPACE}    _
-    ${bench_dir}         Set Variable       ${OUTPUT_DIR}/mirror-bench/${safe_test_name}
-    ${marker}            Set Variable       ${bench_dir}/load-start.marker
-    ${process_log}       Set Variable       ${bench_dir}/robot-process.log
-    @{iperf_args}        Create List
-    IF  '${MIRROR_BENCH_IPERF_SERVER}' != '${EMPTY}'
-        Append To List    ${iperf_args}    --iperf-server    ${MIRROR_BENCH_IPERF_SERVER}
-    END
+    ${safe_test_name}    Replace String    ${TEST NAME}    ${SPACE}    _
+    ${bench_dir}    Set Variable    ${OUTPUT_DIR}/mirror-bench/${safe_test_name}
     Create Directory    ${bench_dir}
-    Run Keyword And Ignore Error    OperatingSystem.Remove File    ${marker}
-    ${previous_log_level}     Set Log Level    NONE
-    TRY
-        Start Process
-        ...    ${MIRROR_BENCH_SCRIPT}
-        ...    --ip
-        ...    ${DEVICE_IP_ADDRESS}
-        ...    --window
-        ...    ${MIRROR_BENCH_WINDOW}
-        ...    --iterations
-        ...    ${MIRROR_BENCH_ITERATIONS}
-        ...    --no-host-bench
-        ...    @{iperf_args}
-        ...    --password
-        ...    ${PASSWORD}
-        ...    --out
-        ...    ${bench_dir}
-        ...    alias=mirror-bench
-        ...    stdout=${process_log}
-        ...    stderr=STDOUT
-        ...    env:MIRROR_BENCH_LOAD_MARKER=${marker}
-    FINALLY
-        Set Log Level    ${previous_log_level}
-    END
-    Wait For Mirror Bench Load Marker    ${marker}    ${process_log}
-    Set timestamp         ${mirroring_on_start_timestamp}
-    Wait                  ${MIRROR_BENCH_WINDOW}
-    Set timestamp         ${mirroring_on_end_timestamp}
-    Set timestamp         ${mirroring_off_start_timestamp}
-    Wait                  ${MIRROR_BENCH_WINDOW}
-    Set timestamp         ${mirroring_off_end_timestamp}
-    ${result}             Wait For Process
-    ...                   mirror-bench
-    ...                   timeout=${MIRROR_BENCH_TIMEOUT}
-    ...                   on_timeout=terminate
+    ${on_start}    ${on_end}    Run Network Power Iperf Phase    on    active    ${bench_dir}
+    ${off_start}    ${off_end}    Run Network Power Iperf Phase    off    inactive    ${bench_dir}
+    Set Test Variable    ${${mirroring_on_start_timestamp}}    ${on_start}
+    Set Test Variable    ${${mirroring_on_end_timestamp}}    ${on_end}
+    Set Test Variable    ${${mirroring_off_start_timestamp}}    ${off_start}
+    Set Test Variable    ${${mirroring_off_end_timestamp}}    ${off_end}
+    Set Network Power Mirroring    active
     IF  '${bench_end_timestamp}' != '${EMPTY}'
-        Set timestamp     ${bench_end_timestamp}
+        Set timestamp    ${bench_end_timestamp}    exclude_millis=no
     END
-    Fail If Mirror Bench Failed    ${result.rc}    ${process_log}
 
-Fail If Mirror Bench Failed
-    [Arguments]    ${return_code}    ${process_log}
-    IF  ${return_code} == 0
-        RETURN
-    END
-    ${log_exists}     Run Keyword And Return Status    OperatingSystem.File Should Exist    ${process_log}
-    ${log}            Set Variable If    ${log_exists}    ${EMPTY}    Process log was not created.
-    IF  ${log_exists}
-        ${log}        OperatingSystem.Get File    ${process_log}
-    END
-    ${local_iperf_hint}     Set Variable    ${EMPTY}
-    IF  '${LOCAL_IPERF_SERVER}' != '${EMPTY}'
-        ${local_iperf_hint}     Set Variable
-        ...    ${\n}Using local iperf server. Is TCP port 5201 allowed on the Robot runner firewall?
-    END
-    FAIL    Mirror benchmark failed with return code ${return_code}.${local_iperf_hint}${\n}${log}
+Run Network Power Iperf Phase
+    [Documentation]    Save actual iperf3 rates and exclude uncertain command startup/shutdown from power windows.
+    ...    Preserve timestamp precision internally and warn about timing discrepancies.
+    [Arguments]    ${phase}    ${state}    ${bench_dir}
+    Set Network Power Mirroring    ${state}
+    ${server}    Evaluate    shlex.quote($MIRROR_BENCH_IPERF_SERVER)    modules=shlex
+    ${before}    DateTime.Get Current Date    UTC    result_format=epoch
+    ${out}    ${err}    ${rc}    Execute Command
+    ...    timeout ${MIRROR_BENCH_TIMEOUT} iperf3 -c ${server} -t ${MIRROR_BENCH_WINDOW} -i 1 -J
+    ...    timeout=${MIRROR_BENCH_TIMEOUT}
+    ...    return_stderr=True    return_rc=True
+    ${after}    DateTime.Get Current Date    UTC    result_format=epoch
+    OperatingSystem.Create File    ${bench_dir}/iperf-${phase}.json    ${out}
+    OperatingSystem.Create File    ${bench_dir}/iperf-${phase}.stderr    ${err}
+    Should Be Equal As Integers    ${rc}    0    iperf3 mirroring ${phase} failed: ${err}
+    Verify Network Power Mirroring    ${state}
+    ${start}    ${end}    ${sent}    ${received}    Record Network Power Iperf
+    ...    ${bench_dir}/iperf-${phase}.json    ${phase}    ${before}    ${after}    ${MIRROR_BENCH_WINDOW}
+    Log    Iperf mirroring ${phase}: validated power window ${start} to ${end} UTC
+    ...    console=True
+    Log    Iperf mirroring ${phase}: sender ${sent} Mbps; receiver ${received} Mbps
+    ...    console=True
+    RETURN    ${start}    ${end}
 
-Wait For Mirror Bench Load Marker
-    [Arguments]    ${marker}    ${process_log}
-    FOR    ${index}    IN RANGE    ${MIRROR_BENCH_START_ATTEMPTS}
-        ${marker_exists}     Run Keyword And Return Status    OperatingSystem.File Should Exist    ${marker}
-        IF  ${marker_exists}
-            RETURN
-        END
-        ${is_running}       Process.Is Process Running    mirror-bench
-        IF  not ${is_running}
-            ${log_exists}   Run Keyword And Return Status    OperatingSystem.File Should Exist    ${process_log}
-            ${log}          Set Variable If    ${log_exists}    ${EMPTY}    Process log was not created.
-            IF  ${log_exists}
-                ${log}      OperatingSystem.Get File    ${process_log}
-            END
-            FAIL    Mirror benchmark exited before load marker was created.${\n}${log}
-        END
-        Sleep    ${MIRROR_BENCH_START_INTERVAL}
+Plot Network Power Results
+    [Arguments]    ${plot_events}    ${power_file}    ${divider}=1
+    ${safe_test_name}    Replace String    ${TEST NAME}    ${SPACE}    _
+    ${name}    Set Variable    network_power_${safe_test_name}
+    Plot Network Power Measurements    ${LOGGED_PARAMS_DIR}${name}.csv    ${PLOT_DIR}${name}.png
+    ...    ${plot_events}    ${power_file}    ${divider}
+    Log    <img src="${REL_PLOT_DIR}${name}.png" alt="Power and measured iperf3 rates" width="1200">    HTML
+
+Restore Network Power Mirroring
+    IF  '${NETWORK_POWER_MIRROR_STATE}' != '${EMPTY}'
+        Set Network Power Mirroring    ${NETWORK_POWER_MIRROR_STATE}
     END
-    FAIL    ${marker} was not created before mirror benchmark start timeout.
 
 Prepare Network Power Iperf Server
     Set Suite Variable    ${IPERF_SERVER_LOCK_ACQUIRED}    ${False}
@@ -397,13 +428,15 @@ Calculate BAT0 average power over interval
     RETURN            ${mean_power}
 
 Physical Power Test Teardown
-    Terminate Process    mirror-bench    kill=True
+    Run Keyword And Continue On Failure    Restore Network Power Mirroring
+    Run Keyword And Ignore Error    Terminate Process    network-power-iperf-server
     Stop recording power
     Close Dedicated Iperf Server
     Close All Connections
 
 BAT0 Power Test Teardown
-    Terminate Process    mirror-bench    kill=True
+    Run Keyword And Continue On Failure    Restore Network Power Mirroring
+    Run Keyword And Ignore Error    Terminate Process    network-power-iperf-server
     TRY
         Switch to vm    ${HOST}
         Kill process by name    bat0_power_logger    True    ${False}

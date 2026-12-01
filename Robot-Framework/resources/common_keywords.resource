@@ -322,12 +322,13 @@ Filter Grafana Query Output
     RETURN           ${cleaned}
 
 Get current timestamp
-    ${current_time}   DateTime.Get Current Date  UTC  exclude_millis=yes
+    [Arguments]       ${exclude_millis}=yes
+    ${current_time}   DateTime.Get Current Date  UTC  exclude_millis=${exclude_millis}
     RETURN            ${current_time}
 
 Set timestamp
-    [Arguments]          ${timestamp_variable_name}
-    ${current_time}      Get current timestamp
+    [Arguments]          ${timestamp_variable_name}    ${exclude_millis}=yes
+    ${current_time}      Get current timestamp    exclude_millis=${exclude_millis}
     Set Global Variable  ${${timestamp_variable_name}}    ${current_time}
     Log                  Setting timestamp ${timestamp_variable_name}: ${${timestamp_variable_name}}    console=True
 
