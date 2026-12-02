@@ -34,6 +34,37 @@ To apply the formatting, enable overwrite explicitly:
 robotidy --overwrite Robot-Framework
 ```
 
+## Network power measurements
+
+`Robot-Framework/test-suites/performance-tests/network_power.robot` invokes
+`.claude/skills/ghaf-mirror-bench/scripts/run-mirror-bench.sh` directly from a Ghaf checkout
+on the Robot agent. Suite setup shallow-clones `https://github.com/enesoztrk/ghaf.git`, branch `feat/ids-vm`,
+into a temporary directory shared by the suite's cases. Suite teardown removes that directory, including after failures.
+The agent needs Git and network access to GitHub. `GHAF_REPO_URL` and `GHAF_REPO_BRANCH` override the clone source.
+To use an existing checkout, add `--variable GHAF_REPO_PATH:/path/to/ghaf` to your normal Robot invocation;
+Robot will neither change its branch nor remove it.
+The target image must contain `ids-mirror-bench` with `--phase-mode`, `--classifier`, and the selected loads.
+The wrapper's normal host-CPU measurement also requires `ids-bench-server` on the target's host.
+Use a debug image with IDS and passive external monitoring enabled.
+
+The physical-power cases use the configured measurement agent. Their BAT0 equivalents require a discharging battery.
+Each case keeps its comparison phases together: 50 Mbps uses OFF/ON/OFF as a noise check;
+100 Mbps, 500 Mbps, 1 Gbps, and simultaneous HTTP/HTTPS use OFF/ON. HTTP and HTTPS each request
+200 new connections/s by default (`NETWORK_POWER_FLOW_RATE`). All phases run for 120 seconds.
+Iperf normally uses the deployed classifier. An additional 500 Mbps case passes `--classifier matchall`.
+
+Robot prepares the dedicated server using `TEST_SERVER_IP`, `LOGIN_SERVER`, and `PASSWORD_SERVER`,
+then passes `--iperf-server` to Ghaf's wrapper. It records interface RX/TX byte counters once per second
+on the server, including idle periods, and plots their rates beneath power. RX shows the main iperf upload;
+TX shows HTTP/HTTPS responses. These are whole-interface counters, including unrelated traffic and protocol overhead,
+not successful-request or handshake rates. `LOCAL_IPERF_SERVER` retains support for serving from the Robot agent.
+
+Phase labels are approximate: Robot timestamps streamed `Mirror ON/OFF` messages and accounts for the benchmark's
+one-second wait. Phase ends use its netem-statistics/result messages. Setup and reporting can add timing uncertainty;
+server traffic provides an independent view of when load starts and stops. All machines must use synchronized lab clocks.
+Per-case artifacts under `mirror-bench` contain raw server counters, timestamped output, and Ghaf's benchmark summaries.
+Power and traffic plots and derived rates are saved with the normal measurement results.
+
 ## Nightly HW regression analysis
 
 See the [local analyzer instructions](tools/nightly-analysis/README.md).

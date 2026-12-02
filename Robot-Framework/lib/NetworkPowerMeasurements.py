@@ -1,24 +1,35 @@
 # SPDX-FileCopyrightText: 2026 Technology Innovation Institute (TII)
 # SPDX-License-Identifier: Apache-2.0
 
+import codecs
 import csv
 from datetime import datetime, timezone
-import json
 import math
+import os
 from pathlib import Path
+import re
+import selectors
+import signal
+import subprocess
+import time
 
 import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 from robot.api import logger
+from robot.libraries.BuiltIn import BuiltIn
 
 
 class NetworkPowerMeasurements:
     ROBOT_LIBRARY_SCOPE = "TEST"
 
     def __init__(self):
-        self.phases = {}
+        self.phases = []
         self.loads = ["iperf"]
-        self.flow_rate = 100
+        self.description = ""
+        self.process = None
+        self.remote_groups = []
+        self.ssh = None
+        self.connection = None
 
     @staticmethod
     def _timestamp(value):
@@ -28,7 +39,7 @@ class NetworkPowerMeasurements:
     def _epoch(value):
         return datetime.fromisoformat(str(value)).replace(tzinfo=timezone.utc).timestamp()
 
-    def configure_network_power_profile(self, profile, flow_rate=100):
+    def configure_network_power_profile(self, profile, flow_rate=200):
         loads = str(profile).split(",")
         ports = {"iperf": 5201, "short-flows": 8000, "short-tls-flows": 8443}
         if not loads or len(set(loads)) != len(loads) or any(load not in ports for load in loads):
@@ -36,7 +47,7 @@ class NetworkPowerMeasurements:
         rate = int(flow_rate)
         if rate <= 0 or str(rate) != str(flow_rate):
             raise ValueError("NETWORK_POWER_FLOW_RATE must be a positive integer")
-        self.loads, self.flow_rate = loads, rate
+        self.loads = loads
         return [ports[load] for load in loads]
 
     @staticmethod
@@ -55,210 +66,244 @@ class NetworkPowerMeasurements:
             logger.warn("Power recorder clock differs from Robot runner by more than "
                         f"{tolerance:g} s beyond the SSH command interval; check lab NTP synchronization")
 
-    def record_network_power_iperf(self, filename, phase, before, after, window):
-        intervals, duration, epoch, sent, received = self._read_iperf(filename, window)
-        start, end = self._record_phase(phase, before, after, duration, epoch, intervals)
-        logger.info(f"Iperf mirroring {phase}: sender {sent:.2f} Mbps; receiver {received:.2f} Mbps")
-        return start, end, sent, received
+    def run_network_power_benchmark(self, script, host, interface, server, profile, window, flow_rate,
+                                    bandwidth, classifier, phase, directory, timeout):
+        if phase not in ("on", "off") or classifier not in ("deployed", "matchall"):
+            raise ValueError("Invalid benchmark phase or classifier")
+        self.description = profile + (f", {bandwidth}" if bandwidth else "") + f", classifier={classifier}"
+        directory = Path(directory).resolve()
+        directory.mkdir(parents=True, exist_ok=True)
+        password = BuiltIn().get_variable_value("${PASSWORD}")
+        if not password:
+            raise ValueError("PASSWORD must be configured for the Ghaf benchmark")
+        password = str(password)
+        args = ["bash", str(Path(script).resolve()), "--ip", host, "--iface", interface,
+                "--iperf-server", server, "--load", profile, "--window", str(window), "--iterations", "1",
+                "--flow-rate", str(flow_rate), "--classifier", classifier, "--phase-mode", f"{phase}-only",
+                "--out", str(directory), "--password", password]
+        if bandwidth:
+            args += ["--bandwidth", bandwidth]
+        # Do not log argv: the upstream wrapper accepts the sudo password as an argument.
+        self.process = subprocess.Popen(args, cwd=Path(script).resolve().parents[4], stdout=subprocess.PIPE,
+                                        stderr=subprocess.STDOUT, start_new_session=True)
+        observed = {}
+        pending = ""
+        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        deadline = time.monotonic() + float(timeout)
+        try:
+            with selectors.DefaultSelector() as selector, (directory / "received-output.csv").open("w") as handle:
+                writer = csv.writer(handle)
+                writer.writerow(["received_utc", "message"])
+                selector.register(self.process.stdout, selectors.EVENT_READ)
+                while selector.get_map():
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("Ghaf mirror benchmark timed out; inspect its output artifacts")
+                    for key, _ in selector.select(timeout=0.25):
+                        chunk = os.read(key.fd, 65536)
+                        pending += decoder.decode(chunk, final=not chunk)
+                        lines = pending.split("\n")
+                        pending = lines.pop()
+                        if not chunk:
+                            selector.unregister(key.fileobj)
+                            if pending:
+                                lines.append(pending)
+                                pending = ""
+                        for line in lines:
+                            received = time.time()
+                            line = line.replace(password, "***") if password else line
+                            writer.writerow([self._timestamp(received), line])
+                            handle.flush()
+                            self._benchmark_message(line, received, phase, observed)
+                try:
+                    rc = self.process.wait(timeout=max(0.1, deadline - time.monotonic()))
+                except subprocess.TimeoutExpired:
+                    raise TimeoutError("Ghaf mirror benchmark timed out during shutdown") from None
+            if rc:
+                raise AssertionError(f"Ghaf mirror benchmark exited {rc}; inspect {directory}/output.txt")
+            if "announcement" not in observed or "end" not in observed:
+                raise ValueError("Missing benchmark phase/result announcements; cannot label the power plot")
+            for load in profile.split(","):
+                rate = observed.get("rates", {}).get(load, 0)
+                if not math.isfinite(rate) or rate <= 0:
+                    raise ValueError(f"No successful {load} rate in benchmark summary; "
+                                     f"inspect {directory}/output.txt")
+                logger.info(f"Mirroring {phase.upper()}: benchmark reports {load} rate {rate:g}", also_console=True)
+                if load != "iperf" and rate < float(flow_rate) * 0.9:
+                    logger.warn(f"{load} achieved {rate:g} flows/s instead of requested {flow_rate}/s")
+            # The benchmark changes mirroring and sleeps one second after its phase announcement.
+            start, end = observed["announcement"] + 1, observed["end"]
+            if end - start < float(window) - 2:
+                raise ValueError("Benchmark announcements describe a shorter load than requested")
+            if abs(end - start - float(window)) > 5:
+                logger.warn("Benchmark phase includes transition/report overhead; plot labels are approximate")
+            number = 1 + sum(item["state"] == phase for item in self.phases)
+            label = f"Mirroring {phase.upper()} ({number})"
+            self.phases.append({"state": phase, "label": label, "start": start, "end": end})
+            logger.info(f"{label}: approximate load window {self._timestamp(start)} to "
+                        f"{self._timestamp(end)} UTC", also_console=True)
+        finally:
+            self.stop_network_power_benchmark()
 
-    @staticmethod
-    def _read_iperf(filename, window):
-        data = json.loads(Path(filename).read_text())
-        if "error" in data:
-            raise ValueError(f"iperf3 failed: {data['error']}")
-        epoch = float(data["start"]["timestamp"]["timesecs"])
-        intervals = [item["sum"] for item in data["intervals"]]
-        if not intervals or any(item.get("omitted", False) for item in intervals):
-            raise ValueError("Missing iperf3 intervals or unexpected omitted intervals")
-        previous = 0.0
-        for item in intervals:
-            start, end, rate = (float(item[key]) for key in ("start", "end", "bits_per_second"))
-            if not all(map(math.isfinite, (start, end, rate))):
-                raise ValueError("Non-finite iperf3 interval")
-            if abs(start - previous) > 1 or end <= start or rate < 0:
-                raise ValueError("Invalid or discontinuous iperf3 intervals")
-            previous = end
-        if abs(previous - float(window)) > 1:
-            logger.warn(f"Iperf: requested {float(window):.0f} s, "
-                        f"recorded {previous:.0f} s; using the recorded duration for power labels")
-        sent = float(data["end"]["sum_sent"]["bits_per_second"]) / 1e6
-        received = float(data["end"]["sum_received"]["bits_per_second"]) / 1e6
-        if not all(math.isfinite(rate) and rate > 0 for rate in (sent, received)):
-            raise ValueError("iperf3 did not transfer data successfully")
-        return intervals, previous, epoch, sent, received
+    def _benchmark_message(self, line, received, expected, observed):
+        for load, label in (("iperf", "iperf3 BW (Mbps):"), ("short-flows", "Short HTTP flows (/s):"),
+                            ("short-tls-flows", "Short TLS flows (/s):")):
+            if label in line:
+                match = re.match(r"\s*([0-9.]+)", line.split(label, 1)[1])
+                if match:
+                    observed.setdefault("rates", {})[load] = float(match[1])
+        match = re.search(r"Pair\s+\d+/\d+\s+.*Mirror (ON|OFF)\.\.\.", line)
+        if match:
+            if match[1].lower() != expected or "announcement" in observed:
+                raise ValueError("Unexpected benchmark phase; expected one single-phase run")
+            observed["announcement"] = received
+            logger.info(line.strip(), also_console=True)
+            self._remember_remote_benchmark()
+        if ("announcement" in observed and "end" not in observed
+                and ("[netem stats]" in line or "Results (mean" in line)):
+            observed["end"] = received
 
-    def _record_phase(self, phase, before, after, duration, epoch, intervals):
-        if phase not in ("on", "off") or phase in self.phases:
-            raise ValueError("Expected exactly one mirroring ON and one OFF measurement")
-        before, after = float(before), float(after)
-        if not all(map(math.isfinite, (epoch, before, after, duration))) or duration <= 0:
-            raise ValueError("Invalid network load timing")
-        if after <= before or duration > after - before + 1:
-            raise ValueError("Invalid network command timing or transfer duration")
-        overhead = max(0, after - before - duration)
-        if overhead > 2:
-            logger.warn(f"Network load mirroring {phase}: command overhead is {overhead:.0f} s; "
-                        "excluding uncertain startup/shutdown from the power window")
-        # The transfer must fit inside the observed command. Exclude uncertain edges
-        # rather than treating iperf3's whole-second connection timestamp as transfer start.
-        start = max(before, after - duration)
-        end = min(after, before + duration)
-        if start >= end:
-            raise ValueError("Network load window is too short for timestamp validation")
-        self.phases[phase] = {"start": start, "end": end, "intervals": intervals, "epoch": after - duration,
-                              "command_start": before, "command_end": after, "uncertainty": overhead}
-        self.phases[phase]["rates"] = {"iperf": [
-            (after - duration + float(item["start"]), after - duration + float(item["end"]),
-             float(item["bits_per_second"]) / 1e6) for item in intervals]} if intervals else {}
-        return self._timestamp(start), self._timestamp(end)
+    def _remember_remote_benchmark(self):
+        self.ssh = BuiltIn().get_library_instance("SSHLibrary")
+        self.connection = self.ssh.get_connection().index
+        password = BuiltIn().get_variable_value("${PASSWORD}")
+        processes = self.ssh.execute_command("ps -eo pid=,pgid=,args= | grep '[/]ids-mirror-bench ' || true",
+                                             sudo=True, sudo_password=password)
+        self.remote_groups = [(int(parts[0]), int(parts[1])) for line in processes.splitlines()
+                              if len(parts := line.split(None, 2)) == 3 and int(parts[1]) > 1]
+        if not self.remote_groups:
+            raise RuntimeError("Cannot identify the remote benchmark process for cancellation cleanup")
 
-    def record_network_power_load(self, directory, phase, before, after, window):
-        directory = Path(directory)
-        remote_start = float((directory / "start.time").read_text())
-        remote_end = float((directory / "end.time").read_text())
-        duration = remote_end - remote_start
-        if not all(map(math.isfinite, (remote_start, remote_end))) or duration <= 0:
-            raise ValueError("Invalid network load timestamps")
-        if abs(duration - float(window)) > 2:
-            logger.warn(f"Network load lasted {duration:.1f} s instead of {window} s; adjusting power labels")
-        intervals = []
-        if "iperf" in self.loads:
-            intervals, iperf_duration, _, sent, received = self._read_iperf(directory / "iperf.json", window)
-            duration = min(duration, iperf_duration)
-            logger.info(f"Iperf mirroring {phase}: sender {sent:.2f} Mbps; receiver {received:.2f} Mbps",
-                        also_console=True)
-        start, end = self._record_phase(phase, before, after, duration, remote_start, intervals)
-        offset = float(after) - remote_end
-        for load, kind in (("short-flows", "http"), ("short-tls-flows", "tls")):
-            if load not in self.loads:
-                continue
-            buckets = {}
-            for worker in range((self.flow_rate + 24) // 25):
-                with (directory / f"{kind}-{worker}.csv").open(newline="") as handle:
-                    for row in csv.DictReader(handle):
-                        time = int(row["time"])
-                        counts = [int(row[name]) for name in ("completed", "failed", "bytes")]
-                        if any(count < 0 for count in counts) or not remote_start - 1 <= time <= remote_end:
-                            raise ValueError(f"Invalid {kind} flow samples")
-                        bucket = buckets.setdefault(time, [0, 0, 0])
-                        for index, count in enumerate(counts):
-                            bucket[index] += count
-            completed = sum(counts[0] for counts in buckets.values())
-            failed = sum(counts[1] for counts in buckets.values())
-            if completed == 0:
-                raise ValueError(f"No successful {kind.upper()} flows during mirroring {phase}")
-            achieved = completed / (remote_end - remote_start)
-            logger.info(f"{kind.upper()} mirroring {phase}: {achieved:.2f} completed flows/s "
-                        f"(requested {self.flow_rate}/s); {failed} failed transfers", also_console=True)
-            if achieved < self.flow_rate * 0.9 or failed:
-                logger.warn(f"{kind.upper()} load below requested rate or transfers failed; inspect load artifacts")
-            rates = []
-            for second in range(math.floor(remote_start), math.ceil(remote_end)):
-                left, right = max(remote_start, second), min(remote_end, second + 1)
-                count = buckets.get(second, [0, 0, 0])[0]
-                rates.append((left + offset, right + offset, count / (right - left)))
-            self.phases[phase]["rates"][kind] = rates
-        return start, end
+    def stop_network_power_benchmark(self):
+        try:
+            if self.process is not None and self.process.poll() is None:
+                try:
+                    os.killpg(self.process.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                try:
+                    self.process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    try:
+                        os.killpg(self.process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    try:
+                        self.process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        raise TimeoutError("Could not stop the Ghaf benchmark wrapper") from None
+        finally:
+            if self.process is not None:
+                self.process.stdout.close()
+                self.process = None
+            if self.remote_groups:
+                self.ssh.switch_connection(self.connection)
+                password = BuiltIn().get_variable_value("${PASSWORD}")
+                for pid, group in self.remote_groups:
+                    command = (f"if test -r /proc/{pid}/cmdline && "
+                               f"tr '\\0' ' ' < /proc/{pid}/cmdline | grep -q '[/]ids-mirror-bench '; "
+                               f"then kill -TERM -- -{group}; fi")
+                    self.ssh.execute_command(command, sudo=True, sudo_password=password)
+                self.remote_groups = []
+
+    def get_network_power_phases(self):
+        return [{**phase, "start": self._timestamp(phase["start"]), "end": self._timestamp(phase["end"])}
+                for phase in self.phases]
 
     def validate_network_power_timeline(self, idle_start, idle_end, idle_after_start, idle_after_end):
-        if set(self.phases) != {"on", "off"}:
-            raise ValueError("Missing validated mirroring ON/OFF measurements")
-        on, off = self.phases["on"], self.phases["off"]
-        originals = [idle_start, idle_end, idle_after_start, idle_after_end]
-        idle_start, idle_end, idle_after_start, idle_after_end = map(self._epoch, originals)
-        corrected = [idle_start, min(idle_end, on["command_start"]),
-                     max(idle_after_start, off["command_end"]), idle_after_end]
-        windows = [(corrected[0], corrected[1]), (on["start"], on["end"]),
-                   (off["start"], off["end"]), (corrected[2], corrected[3])]
+        if {phase["state"] for phase in self.phases} != {"on", "off"}:
+            raise ValueError("Missing mirroring ON/OFF measurements")
+        idle_start, idle_end, idle_after_start, idle_after_end = map(
+            self._epoch, (idle_start, idle_end, idle_after_start, idle_after_end))
+        windows = [(idle_start, idle_end), *((p["start"], p["end"]) for p in self.phases),
+                   (idle_after_start, idle_after_end)]
         if any(end <= start for start, end in windows):
-            raise ValueError("No usable idle or iperf3 measurement interval remains after adjusting labels")
+            raise ValueError("Empty measurement window")
         if any(right[0] < left[1] for left, right in zip(windows, windows[1:])):
-            raise ValueError("Recorded iperf3 measurement windows overlap or are out of order")
-        for name, original, actual in zip(("idle start", "idle end", "idle after start", "idle after end"),
-                                          originals, corrected):
-            if self._epoch(original) != actual:
-                logger.warn(f"Adjusted {name} label from {original} to {self._timestamp(actual)} UTC")
-        corrected = [self._timestamp(time) for time in corrected]
-        events = {}
-        load_name = "Iperf" if self.loads == ["iperf"] else "Load"
-        for index, ((start, end), label) in enumerate(zip(windows, ("Idle", f"{load_name} mirroring on",
-                                                                  f"{load_name} mirroring off", "Idle"))):
-            events[self._timestamp(start)] = label
-            if index == len(windows) - 1:
-                events[self._timestamp(end)] = "End"
-            elif end < windows[index + 1][0]:
-                events[self._timestamp(end)] = "Transition"
-        return events, *corrected
+            raise ValueError("Network power phases overlap or are out of order")
+        events = {self._timestamp(idle_start): "Idle"}
+        for phase in self.phases:
+            events[self._timestamp(phase["start"])] = phase["label"]
+            events[self._timestamp(phase["end"])] = "Iperf stopped" if self.loads == ["iperf"] else "Load stopped"
+        events[self._timestamp(idle_after_start)] = "Idle after"
+        events[self._timestamp(idle_after_end)] = "End"
+        return events
 
-    def plot_network_power_measurements(self, csv_file, plot_file, events, power_file, divider=1):
+    @staticmethod
+    def _read_server_traffic(filename):
+        with open(filename, newline="") as handle:
+            rows = [{key: float(value) for key, value in row.items()} for row in csv.DictReader(handle)]
+        if len(rows) < 2 or any(not math.isfinite(value) for row in rows for value in row.values()):
+            raise ValueError("Missing or invalid server traffic samples")
+        rates = []
+        for left, right in zip(rows, rows[1:]):
+            elapsed = right["monotonic"] - left["monotonic"]
+            if right["time"] <= left["time"] or elapsed <= 0:
+                raise ValueError("Server traffic timestamps are not increasing")
+            delta = [right[name] - left[name] for name in ("rx_bytes", "tx_bytes")]
+            if min(delta) < 0:
+                raise ValueError("Server network counters reset during measurement")
+            rates.append((left["time"], right["time"], *(value * 8 / elapsed / 1e6 for value in delta)))
+        return rates
+
+    def plot_network_power_measurements(self, csv_file, plot_file, events, power_file, divider, traffic_file):
         bounds = [self._epoch(timestamp) for timestamp in events]
         with open(power_file, newline="") as handle:
             power = [(self._epoch(row["time"]), float(row["power"]) / float(divider))
                      for row in csv.DictReader(handle)]
-        power = [(time, value) for time, value in power if bounds[0] <= time <= bounds[-1]]
+        power = [(t, p) for t, p in power if bounds[0] <= t <= bounds[-1]]
         if not power or any(not math.isfinite(value) for _, value in power):
-            raise ValueError("Missing or invalid power samples for the validated timeline")
+            raise ValueError("Missing or invalid power samples for the benchmark timeline")
         if any(right[0] <= left[0] for left, right in zip(power, power[1:])):
             raise ValueError("Power sample timestamps are not strictly increasing")
-        for start, end, label in zip(bounds, bounds[1:], events.values()):
-            if label == "Idle" or label.startswith(("Iperf", "Load")):
-                if sum(start < time < end for time, _ in power) < 2:
-                    raise ValueError(f"Insufficient power samples for {label}")
+        rates = self._read_server_traffic(traffic_file)
+        for phase in self.phases:
+            if sum(phase["start"] < t < phase["end"] for t, _ in power) < 2:
+                raise ValueError(f"Insufficient power samples for {phase['label']}")
+            samples = [row for row in rates if phase["start"] <= row[0] and row[1] <= phase["end"]]
+            if len(samples) < 2 or not any(rx > 0 or tx > 0 for _, _, rx, tx in samples):
+                raise ValueError(f"Missing server traffic during {phase['label']}; check server clocks and interface")
+        rates = [row for row in rates if bounds[0] <= row[1] <= bounds[-1]]
         Path(csv_file).parent.mkdir(parents=True, exist_ok=True)
+        with open(csv_file, "w", newline="") as handle:
+            writer = csv.writer(handle)
+            writer.writerow(["start_utc", "end_utc", "mirroring", "server_rx_mbps", "server_tx_mbps"])
+            for start, end, rx, tx in rates:
+                state = next((p["label"] for p in self.phases if p["start"] <= (start + end) / 2 <= p["end"]), "")
+                writer.writerow([self._timestamp(start), self._timestamp(end), state, rx, tx])
         Path(plot_file).parent.mkdir(parents=True, exist_ok=True)
-        metrics = {metric for data in self.phases.values() for metric in data["rates"]}
-        flow_metrics = [metric for metric in ("http", "tls") if metric in metrics]
-        panel_count = 1 + ("iperf" in metrics) + bool(flow_metrics)
-        fig, axes = plt.subplots(panel_count, 1, figsize=(16, 4 * panel_count + 2), sharex=True)
-        power_ax = axes[0]
-        rate_axes = {}
-        if "iperf" in metrics:
-            rate_axes["iperf"] = axes[1]
-        for metric in flow_metrics:
-            rate_axes[metric] = axes[-1]
+        fig, (power_ax, traffic_ax) = plt.subplots(2, 1, figsize=(16, 10), sharex=True)
+        def utc(value):
+            return datetime.fromtimestamp(value, timezone.utc)
+
         try:
-            power_ax.plot([datetime.fromtimestamp(time, timezone.utc) for time, _ in power],
-                          [value for _, value in power], marker=".", color="tab:blue")
+            power_ax.plot([utc(t) for t, _ in power], [p for _, p in power], color="tab:blue")
             power_ax.set(ylabel="Power (mW)")
-            power_ax.set_title(f"Network load effect on power consumption: {','.join(self.loads)}", pad=65)
-            power_ax.grid(True)
-            with open(csv_file, "w", newline="") as handle:
-                writer = csv.writer(handle)
-                writer.writerow(["start_utc", "end_utc", "mirroring", "metric", "value", "unit"])
-                for phase, data in self.phases.items():
-                    for metric, rates in data["rates"].items():
-                        unit = "Mbps" if metric == "iperf" else "flows/s"
-                        ax = rate_axes[metric]
-                        for index, (start, end, rate) in enumerate(rates):
-                            writer.writerow([self._timestamp(start), self._timestamp(end), phase, metric, rate, unit])
-                            ax.plot([datetime.fromtimestamp(t, timezone.utc) for t in (start, end)],
-                                    [rate, rate], color="tab:blue" if phase == "on" else "tab:green",
-                                    linestyle="--" if metric == "tls" else "-",
-                                    label=f"{metric.upper()} mirroring {phase.upper()}" if index == 0 else None)
-            plot_events = [(next(iter(events)), "Idle")]
-            plot_events.extend((timestamp, label) for timestamp, label in events.items()
-                               if label.startswith(("Iperf mirroring", "Load mirroring")))
-            stopped = "Iperf stopped" if self.loads == ["iperf"] else "Load stopped"
-            plot_events.append((self._timestamp(self.phases["off"]["command_end"]), stopped))
-            for timestamp, label in plot_events:
-                moment = datetime.fromtimestamp(self._epoch(timestamp), timezone.utc)
-                for panel in axes:
-                    panel.axvline(moment, color="gray", linestyle="--", alpha=0.5)
-                power_ax.text(moment, 1.01, label, rotation=45,
-                              transform=power_ax.get_xaxis_transform(), fontsize=8)
-            axes[-1].xaxis.set_major_locator(mdates.MinuteLocator(interval=1, tz=timezone.utc))
-            axes[-1].xaxis.set_major_formatter(mdates.DateFormatter("%H:%M:%S", tz=timezone.utc))
-            axes[-1].set_xlabel("Time (UTC)")
-            uncertainty = math.ceil(max(data["uncertainty"] for data in self.phases.values()))
-            if "iperf" in metrics:
-                rate_axes["iperf"].set(title=f"Iperf3 throughput (UTC alignment uncertainty at most {uncertainty} s)",
-                                       ylabel="Measured sender rate (Mbps)", ylim=(0, None))
-            if flow_metrics:
-                axes[-1].set(title="Completed HTTP/TLS flows (successful downloads over new connections)",
-                             ylabel="Completed flows/s", ylim=(0, None))
-            for ax in axes[1:]:
+            power_ax.set_title(f"Network power: {self.description or ','.join(self.loads)}\n"
+                               "Approximate phase boundaries from benchmark output; clocks rely on NTP", pad=65)
+            for index, direction in ((2, "RX"), (3, "TX")):
+                traffic_ax.stairs([row[index] for row in rates],
+                                 [utc(rates[0][0]), *(utc(row[1]) for row in rates)], label=f"Server {direction}")
+            traffic_ax.set(ylabel="Server traffic (Mbps)", xlabel="Time (UTC)", ylim=(0, None),
+                           title="Entire server interface, including unrelated traffic; 1-second sampling")
+            traffic_ax.legend()
+            final_load_end = self._timestamp(self.phases[-1]["end"])
+            for timestamp, label in events.items():
+                if label in ("Idle after", "End"):
+                    continue
+                if label.endswith("stopped") and timestamp != final_load_end:
+                    continue
+                moment = utc(self._epoch(timestamp))
+                for ax in (power_ax, traffic_ax):
+                    ax.axvline(moment, color="gray", linestyle="--", alpha=0.5)
+                power_ax.text(moment, 1.01, label, rotation=45, transform=power_ax.get_xaxis_transform(), fontsize=8)
+            for phase in self.phases:
+                for ax in (power_ax, traffic_ax):
+                    ax.axvspan(utc(phase["start"]), utc(phase["end"]), alpha=0.06,
+                               color="tab:blue" if phase["state"] == "on" else "tab:green")
+            for ax in (power_ax, traffic_ax):
                 ax.grid(True)
-                ax.legend()
+            traffic_ax.xaxis.set_major_locator(mdates.MinuteLocator(interval=1, tz=timezone.utc))
+            traffic_ax.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M:%S", tz=timezone.utc))
             fig.autofmt_xdate()
             fig.tight_layout()
             fig.savefig(plot_file)
