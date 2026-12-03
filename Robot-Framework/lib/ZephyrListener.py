@@ -26,10 +26,14 @@ target_to_cycle_map = {
     'orin-agx': {
         (False, False, 'x86_64'): "SSRCSP-C225",
         (False, False, 'aarch64'): "SSRCSP-C224",
+        (False, True, 'x86_64'): "SSRCSP-C236",
+        (False, True, 'aarch64'): "SSRCSP-C235",
     },
     'orin-nx': {
         (False, False, 'x86_64'): "SSRCSP-C221",
         (False, False, 'aarch64'): "SSRCSP-C220",
+        (False, True, 'x86_64'): "SSRCSP-C238",
+        (False, True, 'aarch64'): "SSRCSP-C237",
     },
     'darp11': {
         (True, True,   'x86_64'): "SSRCSP-C216",
@@ -134,10 +138,10 @@ class ZephyrListener:
         if ('lenovo-x1' in device_type) or ('x1-sec-boot' in device_type):
             return 'lenovo-x1'
 
-        if 'orin-nx' in device_type:
+        if 'orin-nx' in device_type or device_type == 'nx-sec-boot':
             return 'orin-nx'
 
-        if 'orin-agx' in device_type:
+        if 'orin-agx' in device_type or device_type == 'agx-sec-boot':
             return 'orin-agx'
 
         if 'agx-64' in device_type:
