@@ -85,9 +85,9 @@ Check full disk encryption
     Should Be Equal  ${output}      crypt          /dev/mapper/crypted TYPE is ${output}, expected crypt
 
 Check Secure Boot is enabled
-    [Documentation]  To be run only on Secure Boot X1
+    [Documentation]  To be run only on Secure Boot devices
     ...              Install sbctl and check that Secure Boot is enabled
-    [Tags]           SP-T464  lenovo-x1  darter-pro  orin-agx-64  secboot-only
+    [Tags]           SP-T464  lenovo-x1  darter-pro  orin-agx  orin-agx-64  orin-nx  secboot-only
     ${sb_status}      Get Secure Boot Status
     Should Be Equal   ${sb_status}   Enabled   Secure Boot is not enabled
 
