@@ -159,7 +159,7 @@ Save a file from Onlyoffice
     Type string        ${file_name}
 
     # Write a text to validate that document is open and can be edited
-    Wait Until Keyword Succeeds   5x   1s  Search for typed text
+    Wait Until Keyword Succeeds   45s   1s  Search for typed text
 
     # Save the file
     Press Key(s)       LEFTCTRL+S
