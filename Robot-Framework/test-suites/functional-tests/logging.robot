@@ -230,12 +230,7 @@ Check logging rate against history
 
             # Logs from sshd-session are excluded, they are created by the ssh connections in tests
             # Logs with original_timestamp are ignored, they are delayed boot logs
-            IF   ${IS_ORIN} and '${vm}'=='${HOST}'
-                # Logs with gui-vm on Orin host are ignored due to SSRCSP-9256
-                ${ignored_log_pattern}    Set Variable   sshd-session|original_timestamp|gui-vm
-            ELSE
-                ${ignored_log_pattern}    Set Variable   sshd-session|original_timestamp
-            END
+            ${ignored_log_pattern}    Set Variable   sshd-session|original_timestamp
 
             ${byte_status}    ${byte_rate}    Run Keyword And Ignore Error
             ...    Run Command    journalctl --since "$(date -d '${check_interval} seconds ago' '+%Y-%m-%d %H:%M:%S')" | grep -vE "${ignored_log_pattern}" | wc -c | awk '{print $1}'
