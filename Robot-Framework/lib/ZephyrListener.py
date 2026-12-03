@@ -47,6 +47,7 @@ target_to_cycle_map = {
 NIGHTLY_SUMMARY_CASE = "SSRCSP-T526"
 NIGHTLY_SUMMARY_CYCLE = "SSRCSP-C230"
 JENKINS_JOB_URL_PREFIX = "https://ci-prod.vedenemo.dev/job"
+ZEPHYR_EXECUTION_LINK = "https://jira.tii.ae/secure/Tests.jspa#/testPlayer/testExecution/"
 HW_TEST_JOB_NAME = "ghaf-hw-test"
 NIGHTLY_JOB_NAME = "ghaf-nightly"
 NIGHTLY_BUILD_HEADER = f"Jenkins {NIGHTLY_JOB_NAME} build: "
@@ -108,17 +109,23 @@ class ZephyrListener:
 
     def end_test(self, test: TestCase, result: TestResult):
         """Code executed after each test to save its result to Zephyr"""
-        self.record_nightly_test_failure(result)
-        if self.zephyr.connected:
-            zephyr_tag = self.find_zephyr_tag(result.tags)
-            status = robot_status_to_zephyr[result.status]
-            test_cycle = self.get_test_cycle()
-            if test_cycle and zephyr_tag:
-                logger.debug(
-                    f"Saving test results to Zephyr.\n Test name: {test.name}\n Test tag: {zephyr_tag}\n Test Cycle: {test_cycle}\n")
-                self.zephyr.create_test_result(test_run_key=test_cycle, test_case_key=zephyr_tag, status=status, comment=self.get_message_for_result(result))
-            else:
-                logger.error(f"Failed to save test results to Zephyr.\n Test name: {test.name}\n Test tag: {zephyr_tag}\n Test Cycle: {test_cycle}\n")
+        execution_id = None
+        try:
+            if self.zephyr.connected:
+                zephyr_tag = self.find_zephyr_tag(result.tags)
+                status = robot_status_to_zephyr[result.status]
+                test_cycle = self.get_test_cycle()
+                if test_cycle and zephyr_tag:
+                    logger.debug(
+                        f"Saving test results to Zephyr.\n Test name: {test.name}\n Test tag: {zephyr_tag}\n Test Cycle: {test_cycle}\n")
+                    execution = self.zephyr.create_test_result(test_run_key=test_cycle, test_case_key=zephyr_tag, status=status, comment=self.get_message_for_result(result))
+                    execution_id = execution['id']
+                else:
+                    logger.error(f"Failed to save test results to Zephyr.\n Test name: {test.name}\n Test tag: {zephyr_tag}\n Test Cycle: {test_cycle}\n")
+        except Exception as exc:
+            logger.error(f"Failed to save test results to Zephyr.\n Test name: {test.name}\n with Exception: {exc}")
+        finally:
+            self.record_nightly_test_failure(result, execution_id)
 
     def parse_device(self, device_type):
         if 'darter' in device_type:
@@ -152,6 +159,9 @@ class ZephyrListener:
         else:
             scope = 'Test' if isinstance(result.parent, TestResult) else 'Suite'
             return f"{scope} {result.type.lower()}: {result.name} ({result.parent.longname})"
+
+    def get_zephyr_link(self, execution_id):
+        return f'<a href="{ZEPHYR_EXECUTION_LINK}{execution_id}" target="_blank" rel="noopener noreferrer">Zephyr Execution,</a> '
 
     def get_message_for_result(self, result: TestResult | KeywordResult):
         """Format the result's name, log link and message as HTML for Zephyr."""
@@ -238,7 +248,7 @@ class ZephyrListener:
             return int(build_id)
         return None
 
-    def record_nightly_test_failure(self, result: TestResult):
+    def record_nightly_test_failure(self, result: TestResult, execution_id):
         if result.status != 'FAIL':
             return
         suite = result.parent
@@ -247,13 +257,15 @@ class ZephyrListener:
                 return
             suite = suite.parent
         if result.has_setup and result.setup.status == 'FAIL':
-            self.record_nightly_failure(result.setup)
+            self.record_nightly_failure(result.setup, execution_id)
         else:
-            self.record_nightly_failure(result)
+            self.record_nightly_failure(result, execution_id)
 
-    def record_nightly_failure(self, result: TestResult | KeywordResult):
+    def record_nightly_failure(self, result: TestResult | KeywordResult, execution_id=None):
         # Robot Framework clears keyword results after listener callbacks.
-        self.nightly_failures.append(self.get_message_for_result(result))
+        zephyr_link = self.get_zephyr_link(execution_id) if execution_id else ''
+        message = self.get_message_for_result(result)
+        self.nightly_failures.append(zephyr_link+message)
 
     def get_nightly_summary_message(self):
         """Format target details and failures collected during this run as HTML."""
