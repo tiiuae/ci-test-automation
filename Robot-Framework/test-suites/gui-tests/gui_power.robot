@@ -8,7 +8,7 @@ Documentation       Testing power options
 Resource            ../../resources/common_keywords.resource
 Resource            ../../resources/device_control.resource
 Resource            ../../resources/gui-vm_keywords.resource
-Resource            ../../resources/gui_keywords.resource
+Resource            ../../resources/gui.resource
 Resource            ../../resources/measurement_keywords.resource
 Resource            ../../resources/serial_keywords.resource
 Resource            ../../resources/setup_keywords.resource

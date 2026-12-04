@@ -6,7 +6,7 @@
 Documentation       Testing App Store
 
 Resource            ../../resources/app_keywords.resource
-Resource            ../../resources/gui_keywords.resource
+Resource            ../../resources/gui.resource
 Resource            ../../resources/ssh_keywords.resource
 
 Test Setup          GUI App Test Setup

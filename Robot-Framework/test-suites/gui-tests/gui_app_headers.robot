@@ -6,7 +6,7 @@
 Documentation       Tests for GUI application headers state
 
 Resource            ../../resources/app_keywords.resource
-Resource            ../../resources/gui_keywords.resource
+Resource            ../../resources/gui.resource
 
 Test Setup          Start screen recording
 

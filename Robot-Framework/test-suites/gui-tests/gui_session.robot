@@ -6,7 +6,7 @@
 Documentation       Tests for GUI session and application state persistence
 
 Resource            ../../resources/app_keywords.resource
-Resource            ../../resources/gui_keywords.resource
+Resource            ../../resources/gui.resource
 
 Test Setup          Start screen recording
 Test Teardown       Stop screen recording   ${TEST_STATUS}   ${TEST_NAME}

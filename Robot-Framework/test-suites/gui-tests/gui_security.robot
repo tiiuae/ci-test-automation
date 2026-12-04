@@ -7,7 +7,7 @@ Documentation       Testing security via GUI
 
 Resource            ../../resources/app_keywords.resource
 Resource            ../../resources/common_keywords.resource
-Resource            ../../resources/gui_keywords.resource
+Resource            ../../resources/gui.resource
 Resource            ../../resources/setup_keywords.resource
 Resource            ../../resources/ssh_keywords.resource
 
