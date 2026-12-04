@@ -17,7 +17,9 @@ Resource            ../../config/variables.robot
 Resource            ../../resources/measurement_keywords.resource
 Resource            ../../resources/ssh_keywords.resource
 
-Suite Setup         Run Keywords    Check Network Power Iperf Server Variables
+# TEMPORARY: Remove the measurement-agent IP override once the Orin agent config is deployed via ghaf-infra.
+Suite Setup         Run Keywords    Set Suite Variable    ${RPI_IP_ADDRESS}    172.18.9.9
+...                 AND             Check Network Power Iperf Server Variables
 ...                 AND             Ensure balanced power profile
 ...                 AND             Prepare Ghaf Benchmark Checkout
 Suite Teardown      Remove Ghaf Benchmark Checkout
