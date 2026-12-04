@@ -132,7 +132,7 @@ Get Nixos Version
 Check QSPI Version is up to date
     ${output}      Run Command     ota-check-firmware  rc_match=skip
     ${fw_version}  ${sw_version}   Get qspi versions   ${output}
-    Should Be True	'${fw_version}' == '${sw_version}'	  Update QSPI version! Test results can be wrong!
+    Should Be True	'${fw_version}' == '${sw_version}'    Update QSPI version! Test results can be wrong! (Current firmware version: ${fw_version}, expected firmware version: ${sw_version})
 
 Check Boot Disk Size
     [Documentation]  Check the size of the disk the system booted from.

@@ -21,43 +21,22 @@ Service should not be failed
 
 Verify service status
     [Documentation]   Check if service is running with given loop ${range}
-    [Arguments]       ${range}=45  ${service}=${EMPTY}   ${expected_state}=active   ${expected_substate}=running  ${expected_rc}=0  ${user}=False
-    ${vmservice}      Run Keyword And Return Status  Should Contain  ${service}  microvm@
-    ${finished}       Set Variable  False
-
-    ${welcome_check}  Set Variable If  ${IS_LAPTOP}    False    True
+    [Arguments]       ${range}=45  ${service}=${EMPTY}   ${expected_state}=active   ${expected_substate}=running  ${user}=False
     ${systemctl}      Set Variable If    ${user}    systemctl --user    systemctl
 
     FOR    ${i}    IN RANGE    ${range}
         ${output}            Run Command          ${systemctl} show ${service} --no-pager  rc_match=not_equal  compare_rc=4
         ${state}             Get Service State     ${output}
         ${substate}          Get Service Substate  ${output}
-        ${state_status}      Run Keyword And Return Status    Should Be True	'${state}' == '${expected_state}'  Expected ${expected_state} but in fact ${state}
-        ${substate_status}   Run Keyword And Return Status    Should Be True	'${substate}' == '${expected_substate}'    Expected ${expected_substate} but in fact ${substate}
-
-        # 'Welcome to NixOS' is not got if 'non-vm service' or if service is expected to be inactive/dead.
-        IF  ${vmservice} and '${expected_substate}' == 'running' and ${state_status} and ${substate_status} and ${welcome_check}
-            ${logs}        Run Command   journalctl -b -u ${service} --no-pager -n 200
-#            Check of "Welcome message" is temporary disabled because sometimes logs of VMs are not saved due to the rotation (SSRCSP-8662)
-#            ${finished}    Run Keyword And Return Status    Should Contain    ${logs}    Welcome to NixOS
-            ${logs}        Run Command   systemctl status ${service} --no-pager
-            ${finished}    Set Variable  True
-            BREAK
-        ELSE IF  ${state_status} and ${substate_status}
-            ${finished}     Set Variable  True
-            BREAK
+        IF    $state == $expected_state and $substate == $expected_substate
+            Log      Systemctl status ${service}: ${state} (${substate})    console=True
+            RETURN   ${state}   ${substate}
         END
         Sleep    1
     END
 
-    IF  ${finished}
-        Log   Systemctl status ${service}: ${state} (${substate})   console=True
-    ELSE
-        Run Command   journalctl -b -u ${service}
-        IF   ${welcome_check}   FAIL    systemctl status ${service}: ${state} (${substate}), expected: ${expected_state} (${expected_substate}), welcome check passed: ${finished}
-        FAIL            systemctl status ${service}: ${state} (${substate}), expected: ${expected_state} (${expected_substate})
-    END
-    RETURN    ${state}  ${substate}
+    Run Command    journalctl -b -u ${service}
+    FAIL    systemctl status ${service}: ${state} (${substate}), expected: ${expected_state} (${expected_substate})
 
 Verify Systemctl status
     [Documentation]    Check is systemctl running with given loop ${range}

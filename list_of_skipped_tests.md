@@ -46,6 +46,5 @@
 | 17.07.2026 | Log out with loginctl                    | Log out all testuser sessions if the are many on seat (controlling the screen) (probably a Cosmic bug) | Multiple sessions       |
 | 30.06.2026 | Unlock account and login                 | Try to login twice after unlocking, first login after unlocking the account fails                      |                         |
 | 22.06.2026 | Set RTC time                             | SSRCSP-8622, separate command for Lenovo X1                                                            |                         |
-| 17.06.2026 | Verify service status                    | SSRCSP-8662, welcome check disabled                                                                    | (Failing part skipped)  |
 | 29.01.2026 | Reboot Orin if ssh connection dropped    | This keyword is a workaround for the SSH connection dropping on Orin, reboots and connect again        | Orin connection dropped |
 | 27.01.2026 | Verify shutdown via serial               | Shutdown is checked via network if shutdown log was not found in serial output                         |                         |

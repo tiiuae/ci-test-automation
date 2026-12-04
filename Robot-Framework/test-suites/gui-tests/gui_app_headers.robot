@@ -80,7 +80,7 @@ Teardown New Window Header
 
     Run Keyword If Test Passed  Remove Captured Screenshots
     Switch to vm    ${GUI_VM}    user=${USER_LOGIN}
-    Stop screen recording   ${TEST_STATUS}   ${TEST_NAME}
+    GUI App Test Teardown   ${TEST_STATUS}   ${TEST_NAME}
     IF    $test_status == 'FAIL' and 'Header state' in $TEST_MESSAGE
         SKIP    Known issue: SSRCSP-9281 (App title bars do not update their active/inactive appearance)
     END
