@@ -56,7 +56,7 @@ Start power measurement
 
 Connect to measurement agent
     [Documentation]         Set up SSH connection to the measurement agent
-    [Arguments]             ${IP}=${RPI_IP_ADDRESS}    ${PORT}=22    ${target_output}=ghaf@raspberrypi
+    [Arguments]             ${IP}=${RPI_IP_ADDRESS}    ${PORT}=22    ${target_output}=${LOGIN_PI}@raspberrypi
     Log To Console          Connecting to measurement agent
     ${connection}           Open Connection    ${IP}    port=${PORT}    prompt=\$    timeout=15
     ${output}               Login     username=${LOGIN_PI}    password=${PASSWORD_PI}
