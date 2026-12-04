@@ -105,9 +105,10 @@ Set Variables
     Set Global Variable        ${LOGIN_SERVER}   ${result.stdout}
     ${result} 	Run Process    sh    -c    cat /run/secrets/test-server-pass  shell=true
     Set Global Variable        ${PASSWORD_SERVER}   ${result.stdout}
-    ${result} 	Run Process    sh    -c    cat /run/secrets/pi-login  shell=true
+    # TEMPORARY: Use Orin NX measurement credentials; restore pi-login/pi-pass after ghaf-infra setup.
+    ${result} 	Run Process    sh    -c    cat /run/secrets/cm-login  shell=true
     Set Global Variable        ${LOGIN_PI}   ${result.stdout}
-    ${result} 	Run Process    sh    -c    cat /run/secrets/pi-pass  shell=true
+    ${result} 	Run Process    sh    -c    cat /run/secrets/cm-pass  shell=true
     Set Global Variable        ${PASSWORD_PI}   ${result.stdout}
     ${result} 	Run Process    sh    -c    cat /run/secrets/dut-pass       shell=true
     IF  $result.stdout != '${EMPTY}'

@@ -51,7 +51,8 @@ The physical-power cases use the configured measurement agent. Their BAT0 equiva
 Each case keeps its comparison phases together: 50 Mbps uses OFF/ON/OFF as a noise check;
 100 Mbps, 500 Mbps, 1 Gbps, and simultaneous HTTP/HTTPS use OFF/ON. HTTP and HTTPS each request
 200 new connections/s by default (`NETWORK_POWER_FLOW_RATE`). All phases run for 120 seconds.
-Iperf normally uses the deployed classifier. An additional 500 Mbps case passes `--classifier matchall`.
+The regular cases pass `--classifier matchall`. An additional 500 Mbps case uses `--classifier deployed`
+for comparison with the image's selective-mirroring configuration.
 
 Robot prepares the dedicated server using `TEST_SERVER_IP`, `LOGIN_SERVER`, and `PASSWORD_SERVER`,
 then passes `--iperf-server` to Ghaf's wrapper. It records interface RX/TX byte counters once per second
