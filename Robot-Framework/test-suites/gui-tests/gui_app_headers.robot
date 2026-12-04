@@ -33,10 +33,40 @@ New Window Header Follows Focus
     Start App And Check Stack Headers  ${Zoom}              ${apps}     ${screen_before_apps}
     Start App And Check Stack Headers  ${Google Chrome}     ${apps}     ${screen_before_apps}
 
-    [Teardown]    Teardown New Window Header
+    [Teardown]    Teardown Window Header
+
+Closing Window Header Follows Focus
+    [Documentation]    Open three apps, header should be active with white text on the last app.
+    ...                Others app headers should become inactive with light gray text in it
+    ...                Close active app, previous app header should become active, first stays inactive.
+    ...                Close active app, first app header should become active
+    [Tags]    SP-T540  lenovo-x1  darter-pro
+    [Setup]   GUI App Test Setup
+    ${apps}    Create list
+    ${screen_before_apps}       Take Remote Screenshot And Download     to=${GUI_OUTPUT_DIR}/closing_window_title_bars_follow_focus.jpeg
+
+    Start App in VM         ${Gala}
+    Start App in VM         ${Zoom}
+    Start App in VM         ${Google Chrome}
+    Append to list          ${apps}     ${Gala}     ${Zoom}     ${Google Chrome}
+
+    Check Stack Headers And Kill Last App   ${apps}     ${screen_before_apps}
+    Check Stack Headers And Kill Last App   ${apps}     ${screen_before_apps}
+    Check Stack Headers And Kill Last App   ${apps}     ${screen_before_apps}
+
+    [Teardown]    Teardown Window Header
 
 
 *** Keywords ***
+Check Stack Headers And Kill Last App
+    [Arguments]    ${apps}    ${screen_before_apps}
+    Switch to vm    ${GUI_VM}    user=${USER_LOGIN}
+    ${states}       Get Header Stack States     ${screen_before_apps}   ${apps}
+    Check Headers Stack States     ${apps}  ${states}
+
+    ${last_app}    Remove From List    ${apps}    -1
+    Kill App in VM    ${last_app}             status=PASS    require_exists=False
+
 Start App And Check Stack Headers
     [Arguments]    ${app}   ${apps}    ${screen_before_apps}
     Start App in VM         ${app}
@@ -73,7 +103,7 @@ Check Headers Stack States
 
     Should Be Empty    ${error_found}    msg=${error_found}
 
-Teardown New Window Header
+Teardown Window Header
     Kill App in VM    ${Google Chrome}    status=PASS    require_exists=False
     Kill App in VM    ${Zoom}             status=PASS    require_exists=False
     Kill App in VM    ${Gala}             status=PASS    require_exists=False
