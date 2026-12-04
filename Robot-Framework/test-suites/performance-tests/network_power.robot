@@ -51,70 +51,73 @@ ${IPERF_SERVER_LOCK_ACQUIRED}     ${False}
 
 *** Test Cases ***
 Power During Iperf 50M With Noise Check
-    [Tags]             network-load-bulk  network-load-matchall  network-load-power  lab-only
+    [Tags]             network-load-bulk  network-load-matchall  network-load-power  network-power-iperf-50m-noise
+    ...    lab-only
     [Setup]            Require Power Measurement Agent
     Set Test Variable    ${MIRROR_BENCH_WINDOW}    120
     Measure Network Power    iperf    physical    bandwidth=50M
     ...    classifier=matchall    noise_check=${True}
 
 Power During Iperf 100M
-    [Tags]             network-load-bulk  network-load-matchall  network-load-power  lab-only
+    [Tags]             network-load-bulk  network-load-matchall  network-load-power  network-power-iperf-100m  lab-only
     [Setup]            Require Power Measurement Agent
     Set Test Variable    ${MIRROR_BENCH_WINDOW}    120
     Measure Network Power    iperf    physical    bandwidth=100M
     ...    classifier=matchall    noise_check=${False}
 
 Power During Iperf 500M
-    [Tags]             network-load-bulk  network-load-matchall  network-load-power  lab-only
+    [Tags]             network-load-bulk  network-load-matchall  network-load-power  network-power-iperf-500m  lab-only
     [Setup]            Require Power Measurement Agent
     Set Test Variable    ${MIRROR_BENCH_WINDOW}    120
     Measure Network Power    iperf    physical    bandwidth=500M
     ...    classifier=matchall    noise_check=${False}
 
 Power During Iperf 1G
-    [Tags]             network-load-bulk  network-load-matchall  network-load-power  lab-only
+    [Tags]             network-load-bulk  network-load-matchall  network-load-power  network-power-iperf-1g  lab-only
     [Setup]            Require Power Measurement Agent
     Set Test Variable    ${MIRROR_BENCH_WINDOW}    120
     Measure Network Power    iperf    physical    bandwidth=1G
     ...    classifier=matchall    noise_check=${False}
 
 Power During Short HTTP And TLS Flows
-    [Tags]             network-load-http  network-load-matchall  network-load-power  network-load-tls  lab-only
+    [Tags]             network-load-http  network-load-matchall  network-load-power  network-load-tls
+    ...    network-power-http-tls  lab-only
     [Setup]            Require Power Measurement Agent
     Set Test Variable    ${MIRROR_BENCH_WINDOW}    120
     Measure Network Power    short-flows,short-tls-flows    physical    bandwidth=${EMPTY}
     ...    classifier=matchall    noise_check=${False}
 
 Power During Iperf 500M With Selective Mirroring
-    [Tags]             network-load-bulk  network-load-power  network-load-selective  lab-only
+    [Tags]             network-load-bulk  network-load-power  network-load-selective  network-power-iperf-500m-selective
+    ...    lab-only
     [Setup]            Require Power Measurement Agent
     Set Test Variable    ${MIRROR_BENCH_WINDOW}    120
     Measure Network Power    iperf    physical    bandwidth=500M
     ...    classifier=deployed    noise_check=${False}
 
 BAT0 Power During Iperf 50M With Noise Check
-    [Tags]             network-load-bat0  network-load-bulk  network-load-matchall
+    [Tags]             network-load-bat0  network-load-bulk  network-load-matchall  network-power-bat0-iperf-50m-noise
     [Setup]            Require BAT0 Discharging
     Set Test Variable    ${MIRROR_BENCH_WINDOW}    120
     Measure Network Power    iperf    bat0    bandwidth=50M
     ...    classifier=matchall    noise_check=${True}
 
 BAT0 Power During Iperf 100M
-    [Tags]             network-load-bat0  network-load-bulk  network-load-matchall
+    [Tags]             network-load-bat0  network-load-bulk  network-load-matchall  network-power-bat0-iperf-100m
     [Setup]            Require BAT0 Discharging
     Set Test Variable    ${MIRROR_BENCH_WINDOW}    120
     Measure Network Power    iperf    bat0    bandwidth=100M
     ...    classifier=matchall    noise_check=${False}
 
 BAT0 Power During Iperf 500M
-    [Tags]             network-load-bat0  network-load-bulk  network-load-matchall
+    [Tags]             network-load-bat0  network-load-bulk  network-load-matchall  network-power-bat0-iperf-500m
     [Setup]            Require BAT0 Discharging
     Set Test Variable    ${MIRROR_BENCH_WINDOW}    120
     Measure Network Power    iperf    bat0    bandwidth=500M
     ...    classifier=matchall    noise_check=${False}
 
 BAT0 Power During Iperf 1G
-    [Tags]             network-load-bat0  network-load-bulk  network-load-matchall
+    [Tags]             network-load-bat0  network-load-bulk  network-load-matchall  network-power-bat0-iperf-1g
     [Setup]            Require BAT0 Discharging
     Set Test Variable    ${MIRROR_BENCH_WINDOW}    120
     Measure Network Power    iperf    bat0    bandwidth=1G
@@ -122,6 +125,7 @@ BAT0 Power During Iperf 1G
 
 BAT0 Power During Short HTTP And TLS Flows
     [Tags]             network-load-bat0  network-load-http  network-load-matchall  network-load-tls
+    ...    network-power-bat0-http-tls
     [Setup]            Require BAT0 Discharging
     Set Test Variable    ${MIRROR_BENCH_WINDOW}    120
     Measure Network Power    short-flows,short-tls-flows    bat0    bandwidth=${EMPTY}
@@ -129,6 +133,7 @@ BAT0 Power During Short HTTP And TLS Flows
 
 BAT0 Power During Iperf 500M With Selective Mirroring
     [Tags]             network-load-bat0  network-load-bulk  network-load-selective
+    ...    network-power-bat0-iperf-500m-selective
     [Setup]            Require BAT0 Discharging
     Set Test Variable    ${MIRROR_BENCH_WINDOW}    120
     Measure Network Power    iperf    bat0    bandwidth=500M
