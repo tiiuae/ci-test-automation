@@ -17,9 +17,7 @@ Resource            ../../config/variables.robot
 Resource            ../../resources/measurement_keywords.resource
 Resource            ../../resources/ssh_keywords.resource
 
-# TEMPORARY: Remove the measurement-agent IP override once the Orin agent config is deployed via ghaf-infra.
-Suite Setup         Run Keywords    Set Suite Variable    ${RPI_IP_ADDRESS}    172.18.9.9
-...                 AND             Check Network Power Iperf Server Variables
+Suite Setup         Run Keywords    Check Network Power Iperf Server Variables
 ...                 AND             Ensure balanced power profile
 ...                 AND             Prepare Ghaf Benchmark Checkout
 Suite Teardown      Remove Ghaf Benchmark Checkout
@@ -175,7 +173,6 @@ Measure Network Power
     Set Test Variable    ${NETWORK_POWER_RECORD_ID}    ${BUILD_ID}-${safe_name}
     OperatingSystem.Create Directory    ${NETWORK_POWER_BENCH_DIR}
     Set Network Power Timeouts    ${noise_check}
-    Prepare Network Power Load
     Prepare Network Power Server
     IF  '${source}' == 'physical'
         Start Required Power Measurement    ${NETWORK_POWER_RECORD_ID}    timeout=${POWER_LOG_TIMEOUT}
@@ -289,6 +286,7 @@ Prepare Network Power Server
         END
         Set Test Variable    ${MIRROR_BENCH_IPERF_SERVER}    ${TEST_SERVER_IP}
     END
+    Prepare Network Power Load
     Prepare Network Power Route
     Start Network Power Server
 
