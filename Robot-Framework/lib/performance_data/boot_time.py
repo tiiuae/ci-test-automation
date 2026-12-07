@@ -123,7 +123,7 @@ class BootTimeProcessor:
         while len(data['shutdown_time_power']) < len(data['commit']):
             data['shutdown_time_power'].append(float('nan'))
         plt.ticklabel_format(axis='y', style='plain')
-        plt.plot(data['commit'], data['shutdown_time'], marker='o', linestyle='-', color='b', label='by software')
+        plt.plot(data['commit'], data['shutdown_time'], marker='o', linestyle='-', color='b', label='by serial')
         self.processing.stats.plot_marginals_and_deviations(
             data['commit'],
             statistics,

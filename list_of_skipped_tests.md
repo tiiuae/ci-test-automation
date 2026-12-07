@@ -43,4 +43,3 @@
 | 30.06.2026 | Unlock account and login                 | Try to login twice after unlocking, first login after unlocking the account fails                      |                         |
 | 22.06.2026 | Set RTC time                             | SSRCSP-8622, separate command for Lenovo X1                                                            |                         |
 | 29.01.2026 | Reboot Orin if ssh connection dropped    | This keyword is a workaround for the SSH connection dropping on Orin, reboots and connect again        | Orin connection dropped |
-| 27.01.2026 | Verify shutdown via serial               | Shutdown is checked via network if shutdown log was not found in serial output                         |                         |

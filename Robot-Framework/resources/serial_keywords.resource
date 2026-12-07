@@ -216,8 +216,7 @@ Get ethernet IP address
 
 Verify shutdown via serial
     [Documentation]   Reads serial output and expects specific shutdown indicator text.
-    ...               Works only in case of Shutdown (not reboot)
-    ...               If indicator text is not found fallback to Verify shutdown via network
+    ...               Works only in case of soft shutdown (not reboot or hard shutdown)
     [Arguments]       ${open_serial_port}=${True}  ${empty_output_timeout}=10  ${loop_timeout}=180
     ${status}         Open serial connection for shutdown monitoring    ${open_serial_port}
     ${verified_via_serial}    Set Variable    ${False}
@@ -225,16 +224,15 @@ Verify shutdown via serial
         ${shutdown_indicator}    Get shutdown indicator
         ${verified_via_serial}   Wait for shutdown via serial  ${shutdown_indicator}  ${empty_output_timeout}  ${loop_timeout}
         IF  not ${verified_via_serial}
-            Log    Could not find "${shutdown_indicator}" in serial output of ${DEVICE}    console=True
-            Log To Console    Fallback verifying shutdown via network
             Verify shutdown via network
+            FAIL    Could not find "${shutdown_indicator}" in serial output of ${DEVICE}.
         END
     ELSE
-        Log To Console    No serial connection. Verifying shutdown via network.
         Verify shutdown via network
+        FAIL    No serial connection. Cannot verify shutdown via serial.
     END
     ${time}           BuiltIn.Get Time   epoch
-    RETURN            ${time}    ${verified_via_serial}
+    RETURN            ${time}
     [Teardown]    Run Keywords    Delete All Ports    AND
     ...           Set Global Variable    ${UART_CAPTURE_ACTIVE}    ${False}
 
