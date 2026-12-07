@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 from html import escape
+from JenkinsContext import JenkinsContext
 from Zephyr import Zephyr, ZephyrTestStatuses
 from robot.running import TestCase
 from robot.result import TestCase as TestResult
@@ -52,9 +53,7 @@ NIGHTLY_SUMMARY_CASE = "SSRCSP-T526"
 NIGHTLY_SUMMARY_CYCLE = "SSRCSP-C230"
 JENKINS_JOB_URL_PREFIX = "https://ci-prod.vedenemo.dev/job"
 ZEPHYR_EXECUTION_LINK = "https://jira.tii.ae/secure/Tests.jspa#/testPlayer/testExecution/"
-HW_TEST_JOB_NAME = "ghaf-hw-test"
-NIGHTLY_JOB_NAME = "ghaf-nightly"
-NIGHTLY_BUILD_HEADER = f"Jenkins {NIGHTLY_JOB_NAME} build: "
+NIGHTLY_BUILD_HEADER = f"Jenkins {JenkinsContext.NIGHTLY_JOB_NAME} build: "
 
 class ZephyrListener:
     """Robot Framework listener for saving results to Jira Zephyr"""
@@ -74,16 +73,13 @@ class ZephyrListener:
             self.record_nightly_failure(result.setup)
         if result.has_teardown and result.teardown.status == 'FAIL':
             self.record_nightly_failure(result.teardown)
-        if result.parent is None and self.zephyr.connected and self.is_regression_run() and self.is_triggered_by(NIGHTLY_JOB_NAME):
+        if (
+            result.parent is None
+            and self.zephyr.connected
+            and JenkinsContext().is_regression_run()
+            and JenkinsContext().is_triggered_by_nightly()
+        ):
             self.send_nightly_summary()
-
-    def is_regression_run(self):
-        includes = BuiltIn().get_variable_value("${OPTIONS.include}", ())
-        return any('regression' in pattern.lower() for pattern in includes)
-
-    def is_triggered_by(self, upstream_project):
-        actual_upstream_project = BuiltIn().get_variable_value("${UPSTREAM_PROJECT}", ())
-        return actual_upstream_project == upstream_project
 
     def get_target(self):
         job_env_var = BuiltIn().get_variable_value("${JOB}")
@@ -187,7 +183,7 @@ class ZephyrListener:
         # if result is None it returns just link to the log, useful for passed runs
         anchor = self.get_log_anchor(result) if result is not None else ''
         return (
-            f"{JENKINS_JOB_URL_PREFIX}/{HW_TEST_JOB_NAME}/{build_id}/artifact/"
+            f"{JENKINS_JOB_URL_PREFIX}/{JenkinsContext.HW_TEST_JOB_NAME}/{build_id}/artifact/"
             f"Robot-Framework/test-suites/regression/log.html{anchor}"
         )
 
@@ -234,7 +230,7 @@ class ZephyrListener:
                 comment=f"{previous_message}<br><br>{message}",
             )
         else:
-            nightly_url = f"{JENKINS_JOB_URL_PREFIX}/{NIGHTLY_JOB_NAME}/{upstream_build_id}/"
+            nightly_url = f"{JENKINS_JOB_URL_PREFIX}/{JenkinsContext.NIGHTLY_JOB_NAME}/{upstream_build_id}/"
             header = (
                 f"{NIGHTLY_BUILD_HEADER}{upstream_build_id}"
                 f'<br><a href="{nightly_url}" target="_blank" rel="noopener noreferrer">'
