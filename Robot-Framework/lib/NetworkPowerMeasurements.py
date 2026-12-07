@@ -137,11 +137,17 @@ class NetworkPowerMeasurements:
             traffic = rx + tx
             messages.append(f"{source} {label} mean server traffic: RX {rx:.4f} Mbps; TX {tx:.4f} Mbps; "
                             f"RX+TX {traffic:.4f} Mbps")
-            ratio = (mean - self.idle_mean) / traffic if traffic else None
-            value = f"{ratio:.4f} mW/Mbps" if ratio is not None else "N/A (zero server traffic)"
+            idle = label in ("Idle before", "Idle after")
+            ratio = (mean - self.idle_mean) / traffic if traffic and not idle else None
+            if idle:
+                value = "N/A (idle phase)"
+            else:
+                value = f"{ratio:.4f} mW/Mbps" if ratio is not None else "N/A (zero server traffic)"
             message = (f"{source} {label} power/traffic ((mean power - first idle {self.idle_mean:.2f} mW) "
                        f"/ mean RX+TX): {value}")
-            if self.previous_mean is not None:
+            if idle:
+                message += "; change from previous phase: N/A; percent: N/A"
+            elif self.previous_mean is not None:
                 if ratio is None or self.previous_ratio is None:
                     message += "; change from previous phase: N/A (current or previous ratio unavailable); percent: N/A"
                 else:

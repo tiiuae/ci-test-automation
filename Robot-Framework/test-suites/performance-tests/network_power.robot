@@ -27,7 +27,7 @@ Test Teardown       Network Power Test Teardown
 
 
 *** Variables ***
-${TEST_NATIVE_ETH_INTERFACE}      ${True}
+${TEST_NATIVE_ETH_INTERFACE}      ${False}
 ${GHAF_REPO_PATH}                 ${EMPTY}
 ${GHAF_REPO_URL}                  https://github.com/enesoztrk/ghaf.git
 ${GHAF_REPO_BRANCH}               feat/ids-vm
