@@ -5,6 +5,7 @@
 *** Settings ***
 Documentation       Testing power options
 
+Resource            ../../resources/boot_time_keywords.resource
 Resource            ../../resources/common_keywords.resource
 Resource            ../../resources/device_control.resource
 Resource            ../../resources/gui-vm_keywords.resource
@@ -93,10 +94,7 @@ Shutdown from power menu
     [Tags]            SP-T495  lab-only
     Select power menu option   x=925   y=120   confirmation=True
 
-    ${start_time}     Get Time    epoch
-    ${end_time}       Wait Until Device Is Down
-    ${elapsed}        Evaluate    ${end_time} - ${start_time}
-    Log               Shutdown took ${elapsed} seconds   console=True
+    ${elapsed}    Measure Device Shutdown Duration
     #  Wait time extended from 10 to 20 due to SSRCSP-9231
     IF    ${elapsed} <= ${SHUTDOWN_LIMIT}
         ${wait_time}  Evaluate    ${SHUTDOWN_LIMIT} - ${elapsed} + 20
@@ -104,9 +102,7 @@ Shutdown from power menu
     ELSE
         Wait          20
     END
-    Turn Laptop On
-    Connect After Reboot
-    Login to laptop
+    Turn Laptop On and Connect
     Set Suite Variable    ${LOGIN_TIME_AFTER_REBOOT}    ${LOGIN_TIME}
 
     IF    ${elapsed} > ${SHUTDOWN_LIMIT}

@@ -149,3 +149,18 @@ Save Boot Time Results To Ghaf
     Run Command  sh -c "echo ${ping_timestamp_utc} > /persist/common/first_boot_to_ping_timestamp"  sudo=True
     ${boot_id}    Run Command    cat /proc/sys/kernel/random/boot_id
     Run Command    sh -c "echo ${boot_id} > /persist/common/first_boot_to_ping_boot_id"    sudo=True
+
+Measure Device Shutdown Duration
+    [Arguments]    ${start_time}=${None}
+    IF  $start_time is None
+        ${start_time}    Get Time    epoch
+    END
+    IF  "${SERIAL_PORT}" == "NONE"
+        Log    Serial port is not defined, measuring shutdown time via network. This can be inaccurate.    console=True
+        ${end_time}    Verify shutdown via network
+    ELSE
+        ${end_time}    Verify shutdown via serial
+    END
+    ${shutdown_time}    Evaluate    int(${end_time}) - int(${start_time})
+    Log                 Shutdown took ${shutdown_time} seconds   console=True
+    RETURN    ${shutdown_time}

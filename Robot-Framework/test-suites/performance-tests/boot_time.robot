@@ -28,7 +28,6 @@ ${PING_TIMEOUT}            180
 ${SEARCH_TIMEOUT}          60
 ${SHUTDOWN_POWER_LIMIT}    1500
 ${SHUTDOWN_VERIFIED}       ${False}
-${SHUTDOWN_DEVICE_BOOTED}  ${False}
 ${WAIT_BEFORE_POWER_ON}    30
 
 
@@ -41,7 +40,7 @@ Measure Soft Boot Time
 
 Measure Shutdown Time
     [Documentation]  Measure how long it takes to device to shut down with software shutdown
-    [Tags]           SP-T83  SP-T83-1  lenovo-x1  darter-pro  dell-7330  lab-only
+    [Tags]           SP-T83  lenovo-x1  darter-pro  dell-7330  orin-agx  orin-agx-64  orin-nx  lab-only
     Get Shutdown Time
     [Teardown]       Shutdown Time Teardown
 
@@ -57,52 +56,36 @@ Measure Orin Soft Boot Time
     Soft Reboot Device  check_iterations=60
     Get Time To Ping
 
-Measure Orin Shutdown Time
-    [Documentation]  Measure how long it takes to device to shut down with software shutdown
-    [Tags]           SP-T83  SP-T83-1  orin-agx  orin-agx-64  orin-nx  lab-only
-    Get Shutdown Time
-    [Teardown]       Shutdown Time Teardown
-
 Measure Orin Hard Boot Time
     [Documentation]  Measure how long it takes to device to boot up with hard reboot
     [Tags]           SP-T400  orin-agx  orin-agx-64  orin-nx  lab-only
-    Log To Console                Shutting down by switching the power off
-    Turn Off Power
-    Wait Until Device Is Down     power_off=${True}     check_iterations=60
-    Close All Connections
-    Log To Console                The device has shut down
-    Log To Console                Booting the device by switching the power on
-    Turn On Power
+    Reboot Orin
     Get Time To Ping              plot_name=Hard Boot Times
 
 
 *** Keywords ***
 Get Shutdown Time
     [Arguments]  ${plot_name}=Shutdown Times
-    Set Suite Variable            ${SHUTDOWN_VERIFIED}       ${False}
-    Set Suite Variable            ${SHUTDOWN_DEVICE_BOOTED}  ${False}
-    IF  not ${IS_LAPTOP}
-        ${status}                 Open Serial Port    timeout=10
-        IF  not ${status}
-            Skip    Failed to connect via serial
-        END
+    IF    "${SERIAL_PORT}" == "NONE"
+        Skip    Serial port is not defined, skipping the test
     END
-    ${use_power_measurement}      Set Variable    ${False}
-    ${availability}               Check variable availability  RPI_IP_ADDRESS
-    IF  ${availability} and ${IS_LAPTOP}
-        Start power measurement   ${BUILD_ID}_shutdown   timeout=300
-        IF  $SSH_MEASUREMENT!='${EMPTY}'
-            ${use_power_measurement}    Set Variable    ${True}
-        END
+
+    ${use_power_measurement}    Start Shutdown Power Measurement
+
+    Soft Shutdown Device
+    ${shutdown_start_time}    Get Time    epoch
+    ${shutdown_time}          Measure Device Shutdown Duration    start_time=${shutdown_start_time}
+
+    ${shutdown_time_power}    Set Variable    ${nan}
+    IF  ${use_power_measurement}
+        ${shutdown_time_power}    Measure Power Shutdown Duration    ${shutdown_start_time}
     END
-    IF  ${IS_LAPTOP}
-        ${shutdown_time}  ${start_time_epoch}  ${shutdown_time_power}    Get Laptop Shutdown Time
-        ...                                                        ${use_power_measurement}
-    ELSE
-        ${shutdown_time}  ${start_time_epoch}    Get Serial Shutdown Time
-        ${shutdown_time_power}              Set Variable    ${nan}
-    END
-    Set Suite Variable            ${SHUTDOWN_VERIFIED}    ${True}
+
+    Set Test Variable             ${SHUTDOWN_VERIFIED}    ${True}
+    Save Shutdown Time Results    ${plot_name}  ${use_power_measurement}  ${shutdown_time}  ${shutdown_time_power}
+
+Save Shutdown Time Results
+    [Arguments]    ${plot_name}    ${use_power_measurement}    ${shutdown_time}    ${shutdown_time_power}
     &{final_results}              Create Dictionary
     Set To Dictionary             ${final_results}  shutdown_time  ${shutdown_time}
     Set To Dictionary             ${final_results}  shutdown_time_power  ${shutdown_time_power}
@@ -118,66 +101,22 @@ Get Shutdown Time
     IF  ${use_power_measurement}
         ${measurement_diff}      Evaluate    abs(${shutdown_time_power} - ${shutdown_time})
         ${diff_msg}              Catenate
-        ...                      Shutdown time by power differs ${measurement_diff} sec from journal, expected <= 10 sec
+        ...                      Shutdown time by power differs ${measurement_diff} sec from serial, expected <= 10 sec
         Should Be True           ${measurement_diff} <= 10    msg=${diff_msg}
     END
 
-Get Serial Shutdown Time
-    Soft Shutdown Device
-    ${start_time_epoch}           DateTime.Get Current Date   result_format=epoch
-    ${shutdown_time_epoch}  ${verified_via_serial}    Verify shutdown via serial    open_serial_port=${False}
-    IF  not ${verified_via_serial}
-        ${skip_msg}               Catenate  SEPARATOR=\n
-        ...                       Shutdown time verification via serial failed, fell back to
-        ...                       'Verify shutdown via network' which is not accurate.
-        ...                       Skipping the test.
-        SKIP                      ${skip_msg}
-    END
-    ${shutdown_time}              Evaluate    int(${shutdown_time_epoch}) - int(${start_time_epoch})
-    Log                           Shutdown time measured via Serial output: ${shutdown_time}   console=True
-    RETURN                        ${shutdown_time}    ${start_time_epoch}
+Start Shutdown Power Measurement
+    Start power measurement    ${BUILD_ID}_shutdown    timeout=300
+    ${use_power_measurement}   Set Variable If    $SSH_MEASUREMENT != '${EMPTY}'    ${True}    ${False}
+    RETURN    ${use_power_measurement}
 
-Get Laptop Shutdown Time
-    [Arguments]                   ${use_power_measurement}
-    Switch to vm                  ${GUI_VM}
-    ${start_time_epoch}           Run Command    date +%s
-    Soft Shutdown Device
-    Verify shutdown via network
-    ${shutdown_time_power}        Set Variable    ${nan}
-    IF  ${use_power_measurement}
-        Connect to measurement agent
-        ${shutdown_time_power_epoch}    Detect when power went low   ${BUILD_ID}_shutdown
-        ${shutdown_time_power}          Evaluate
-        ...                             int(${shutdown_time_power_epoch}) - int(${start_time_epoch})
-        Log                             Shutdown time by power measured: ${shutdown_time_power}   console=True
-    END
-    Close All Connections
-    # Ensure HW is actually shutdown before pressing power button
-    IF  not ${use_power_measurement}
-        Wait                      ${WAIT_BEFORE_POWER_ON}    silently=${False}
-    END
-    Turn Laptop On
-    Connect After Reboot
-    Set Suite Variable            ${SHUTDOWN_DEVICE_BOOTED}  ${True}
-    ${shutdown_time_epoch}        Get System Power Off Time From Previous Boot
-    ${shutdown_time}              Evaluate    int(${shutdown_time_epoch}) - int(${start_time_epoch})
-    Log                           Shutdown time measured via ghaf-host journalctl: ${shutdown_time}   console=True
-    RETURN                        ${shutdown_time}    ${start_time_epoch}    ${shutdown_time_power}
-
-Get System Power Off Time From Previous Boot
-    Switch to vm                  ${HOST}
-    # Journaling is stopped at some point of the shutdown process causing last kernel logs (like "System Power Off") to
-    # drop out from journalctl. Last log of the previous boot is the best approximation we can get for shutdown time.
-    ${cmd}                        Catenate  SEPARATOR=\n
-    ...                           journalctl -b -1 --output=short-unix --no-pager --reverse |
-    ...                           head -n 1 |
-    ...                           awk '{print int($1)}'
-    ${last_timestamp}             Run Command    ${cmd}
-    RETURN                        ${last_timestamp}
-
-Log Journal To Debug
-    [Arguments]           ${boot}=0
-    ${journal_output}     Run Command   journalctl -b ${boot}
+Measure Power Shutdown Duration
+    [Arguments]    ${start_time}
+    Connect to measurement agent
+    ${shutdown_time_epoch}    Detect when power went low    ${BUILD_ID}_shutdown
+    ${shutdown_time}    Evaluate    int(${shutdown_time_epoch}) - int(${start_time})
+    Log    Shutdown time by power measured: ${shutdown_time}    console=True
+    RETURN    ${shutdown_time}
 
 Wait Until Power Is Low
     [Arguments]           ${measurement_id}
@@ -236,7 +175,7 @@ Boot Time Test Teardown
     IF  $test_status=='FAIL'
         Hard Reboot Device And Connect
         Switch to vm          ${HOST}
-        Log Journal To Debug  boot=-1
+        Run Command   journalctl -b-1
     ELSE IF  ${IS_LAPTOP}
         Login to laptop
     ELSE
@@ -248,26 +187,10 @@ Shutdown Time Teardown
     Delete All Ports
     Set Global Variable    ${UART_CAPTURE_ACTIVE}    ${False}
     Sleep  10
-    IF  ${IS_LAPTOP}
-        IF  ${SHUTDOWN_DEVICE_BOOTED}
-            Check If Device Is Available    retry=5x    action=shutdown
-        ELSE IF  not ${SHUTDOWN_VERIFIED}
-            Reboot Laptop
-            Check If Device Is Up    retry=110s
-            IF  ${IS_AVAILABLE} == False
-                Log To Console    Turning device on again...
-                Turn Laptop On
-                Check If Device Is Up    retry=110s
-            END
-        ELSE
-            Turn Laptop On
-            Check If Device Is Up    retry=110s
-        END
+    IF  "${SERIAL_PORT}" == "NONE"
+        Log To Console    Skipping device reboot because test was skipped before shutdown
+    ELSE IF  ${IS_LAPTOP} and ${SHUTDOWN_VERIFIED}
+        Turn Laptop On and Connect
     ELSE
-        Reboot Orin
-        Check If Device Is Up   retry=140s
+        Hard Reboot Device And Connect
     END
-    IF  not ${IS_LAPTOP} or not ${SHUTDOWN_DEVICE_BOOTED}
-        Connect After Reboot
-    END
-    Ensure Robot sudoers is installed in all VMs
