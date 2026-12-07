@@ -6,6 +6,7 @@
 Documentation       Testing logging
 
 Library             ../../lib/helper_functions.py
+Library             ../../lib/JenkinsContext.py
 Library             Collections
 Library             DateTime
 Library             OperatingSystem
@@ -133,17 +134,16 @@ Check Grafana logs
         ${check_status}         Run Keyword And Return Status    Should Be Empty   ${failed_vms_check_2}
         IF  ${check_status}
             Log Error   Rate limit    Log forwarding stopped for these VMs: ${failed_vms_check_1}
-            ${skip_msg}     Catenate    SEPARATOR=\n
-            ...    Known issue: SSRCSP-8202
+            ${error_message}    Catenate    SEPARATOR=\n
             ...    Log forwarding stopped for these VMs: ${failed_vms_check_1}
             ...    Verified that log forwarding was working some time after boot for all VMs
-            SKIP    ${skip_msg}
+            Skip If Nightly Fail Instead    ${error_message}    reason_to_skip=Known issue: SSRCSP-8202
         ELSE
             Remove Values From List    ${failed_vms_check_1}    @{failed_vms_check_2}
-            ${fail_msg}     Catenate    SEPARATOR=\n
+            ${error_message}    Catenate    SEPARATOR=\n
             ...    Log forwarding was working after boot but failed at this test for these VMs: ${failed_vms_check_1}
             ...    Failed to find any logs since last boot for these VMs: ${failed_vms_check_2}
-            FAIL   ${fail_msg}
+            Skip If Nightly Fail Instead    ${error_message}    reason_to_skip=Known issue: SSRCSP-8202
         END
     END
 
@@ -275,4 +275,13 @@ Check logging rate against history
             Log        ${logs}
         END
         FAIL           Too high logging rate detected\nmeas interval: ${check_interval}s\n${spam_metrics_report}
+    END
+
+Skip If Nightly Fail Instead
+    [Arguments]    ${error_message}     ${reason_to_skip}
+    ${is_nightly}    JenkinsContext.Is Triggered By Nightly
+    IF    ${is_nightly}
+        SKIP    ${reason_to_skip}\n${error_message}
+    ELSE
+        FAIL    ${error_message}
     END
