@@ -69,6 +69,11 @@ Use `--variable TEST_NATIVE_ETH_INTERFACE:False` to keep the target's existing r
 
 Each phase mean, including idle phases, logs the signed change in mW and percent from the preceding phase in that case.
 The first mean has no comparison; percentages are reported as unavailable if the preceding mean is zero.
+Each phase also logs time-weighted mean server RX, TX, and combined RX+TX throughput over the same power window.
+Power/traffic is `(phase mean power - first idle mean power) / mean RX+TX throughput`, in mW/Mbps.
+The first idle mean remains the baseline throughout the case. The ratio's signed change and percentage change from the
+preceding phase are logged too. Zero traffic gives an unavailable ratio; comparisons do not skip phases
+with unavailable ratios. Percentage changes are unavailable when the preceding ratio is zero.
 
 Phase labels are approximate: Robot timestamps streamed `Mirror ON/OFF` messages and accounts for the benchmark's
 one-second wait. Phase ends use its netem-statistics/result messages. Setup and reporting can add timing uncertainty;

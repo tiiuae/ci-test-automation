@@ -224,6 +224,7 @@ Log Network Power Average
     ...    ${interval}    ${False}    ${NETWORK_POWER_POWER_DIVIDER}
     ${mean}    Mean power    ${interval}
     Log Network Power Phase Mean    ${NETWORK_POWER_SOURCE}    ${label}    ${mean}
+    ...    ${NETWORK_POWER_BENCH_DIR}/server-traffic.csv    ${start}    ${end}
 
 Set Network Power Timeouts
     [Arguments]    ${noise_check}

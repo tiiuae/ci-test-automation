@@ -35,6 +35,8 @@ class NetworkPowerMeasurements:
         self.connection = None
         self.native_route = None
         self.previous_mean = None
+        self.previous_ratio = None
+        self.idle_mean = None
 
     @staticmethod
     def _timestamp(value):
@@ -114,18 +116,44 @@ class NetworkPowerMeasurements:
         self.native_route = None
         logger.info(f"Restored the original route to {state['destination']}", also_console=True)
 
-    def log_network_power_phase_mean(self, source, label, mean):
+    def log_network_power_phase_mean(self, source, label, mean, traffic_file=None, start=None, end=None):
         mean = float(mean)
         if not math.isfinite(mean):
             raise ValueError(f"Invalid mean power for {label}")
+        if self.idle_mean is None and label == "Idle before":
+            self.idle_mean = mean
         message = f"{source} {label} average power: {mean:.2f} mW"
         if self.previous_mean is not None:
             change = mean - self.previous_mean
             relative = (f"{100 * change / self.previous_mean:+.2f}%" if self.previous_mean
                         else "N/A; previous mean is zero")
             message += f"; change from previous phase: {change:+.2f} mW ({relative})"
-        logger.info(message, also_console=True)
+        messages = [message]
+        ratio = None
+        if traffic_file is not None:
+            if self.idle_mean is None:
+                raise ValueError("Log the first Idle before phase before calculating power/traffic ratios")
+            rx, tx = self._mean_server_traffic(traffic_file, start, end)
+            traffic = rx + tx
+            messages.append(f"{source} {label} mean server traffic: RX {rx:.4f} Mbps; TX {tx:.4f} Mbps; "
+                            f"RX+TX {traffic:.4f} Mbps")
+            ratio = (mean - self.idle_mean) / traffic if traffic else None
+            value = f"{ratio:.4f} mW/Mbps" if ratio is not None else "N/A (zero server traffic)"
+            message = (f"{source} {label} power/traffic ((mean power - first idle {self.idle_mean:.2f} mW) "
+                       f"/ mean RX+TX): {value}")
+            if self.previous_mean is not None:
+                if ratio is None or self.previous_ratio is None:
+                    message += "; change from previous phase: N/A (current or previous ratio unavailable); percent: N/A"
+                else:
+                    change = ratio - self.previous_ratio
+                    relative = (f"{100 * change / self.previous_ratio:+.2f}%" if self.previous_ratio
+                                else "N/A; previous ratio is zero")
+                    message += f"; change from previous phase: {change:+.4f} mW/Mbps ({relative})"
+            messages.append(message)
+        for message in messages:
+            logger.info(message, also_console=True)
         self.previous_mean = mean
+        self.previous_ratio = ratio
 
     @staticmethod
     def log_network_power_clock_offset(remote, before, after, tolerance=2):
@@ -321,6 +349,18 @@ class NetworkPowerMeasurements:
                 raise ValueError("Server network counters reset during measurement")
             rates.append((left["time"], right["time"], *(value * 8 / elapsed / 1e6 for value in delta)))
         return rates
+
+    def _mean_server_traffic(self, filename, start, end):
+        start, end = self._epoch(start), self._epoch(end)
+        rates = self._read_server_traffic(filename)
+        if not rates[0][0] <= start < end <= rates[-1][1]:
+            raise ValueError("Server traffic samples do not cover the complete power measurement phase")
+        totals = [0.0, 0.0]
+        for left, right, rx, tx in rates:
+            overlap = max(0, min(end, right) - max(start, left))
+            totals[0] += overlap * rx
+            totals[1] += overlap * tx
+        return tuple(total / (end - start) for total in totals)
 
     def plot_network_power_measurements(self, csv_file, plot_file, events, power_file, divider, traffic_file):
         bounds = [self._epoch(timestamp) for timestamp in events]
