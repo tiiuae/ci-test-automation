@@ -4,11 +4,14 @@
 import codecs
 import csv
 from datetime import datetime, timezone
+import ipaddress
+import json
 import math
 import os
 from pathlib import Path
 import re
 import selectors
+import shlex
 import signal
 import subprocess
 import time
@@ -30,6 +33,8 @@ class NetworkPowerMeasurements:
         self.remote_groups = []
         self.ssh = None
         self.connection = None
+        self.native_route = None
+        self.previous_mean = None
 
     @staticmethod
     def _timestamp(value):
@@ -49,6 +54,78 @@ class NetworkPowerMeasurements:
             raise ValueError("NETWORK_POWER_FLOW_RATE must be a positive integer")
         self.loads = loads
         return [ports[load] for load in loads]
+
+    def _route_command(self, command, sudo=False):
+        ssh = BuiltIn().get_library_instance("SSHLibrary")
+        password = BuiltIn().get_variable_value("${PASSWORD}") if sudo else None
+        execution = f"bash -o pipefail -c {shlex.quote(command)}" if sudo else command
+        out, err, rc = ssh.execute_command(execution, sudo=sudo, sudo_password=password,
+                                           return_stderr=True, return_rc=True, timeout=15)
+        if rc:
+            raise RuntimeError(f"Network power route command failed: {command}: {err}")
+        return out.strip()
+
+    def configure_network_power_native_route(self, server, interface):
+        if self.native_route is not None:
+            raise RuntimeError("Network power route is already configured")
+        address = ipaddress.ip_address(server)
+        if address.version != 4:
+            raise ValueError("Native Ethernet selection requires an IPv4 test-server address")
+        server = str(address)
+        peer = self._route_command("printf '%s' \"$SSH_CONNECTION\"").split()
+        if not peer or ipaddress.ip_address(peer[0]) == address:
+            raise ValueError("Cannot reroute the SSH client; use a separate test server or set "
+                             "TEST_NATIVE_ETH_INTERFACE to False")
+        device = shlex.quote(interface)
+        route = json.loads(self._route_command(f"ip -j -4 route get {server} oif {device}"))[0]
+        source = route.get("prefsrc") or route.get("src")
+        if (route.get("dev") != interface or not source or "linkdown" in route.get("flags", [])
+                or route.get("type", "unicast") != "unicast"):
+            raise ValueError("Native Ethernet has no usable IPv4 route to the test server")
+        source = str(ipaddress.IPv4Address(source))
+        destination = f"{server}/32"
+        backup = self._route_command(f"ip -4 route save table main exact {destination} | base64 -w0", sudo=True)
+        if not backup:
+            raise RuntimeError("Cannot save the original test-server route")
+        ssh = BuiltIn().get_library_instance("SSHLibrary")
+        self.native_route = {"destination": destination, "backup": backup,
+                             "connection": ssh.get_connection().index}
+        gateway = f"via {ipaddress.IPv4Address(route['gateway'])} " if route.get("gateway") else ""
+        onlink = " onlink" if "onlink" in route.get("flags", []) else ""
+        self._route_command(f"ip -4 route replace {destination} {gateway}dev {device} "
+                            f"src {source} metric 0 table main{onlink}", sudo=True)
+        actual = json.loads(self._route_command(f"ip -j -4 route get {server}"))[0]
+        if actual.get("dev") != interface or (actual.get("prefsrc") or actual.get("src")) != source:
+            raise ValueError("The test-server route does not use native Ethernet; check policy routing")
+        logger.info(f"Temporarily routing {destination} through {interface}, source {source}", also_console=True)
+
+    def restore_network_power_route(self):
+        if self.native_route is None:
+            return
+        state = self.native_route
+        BuiltIn().get_library_instance("SSHLibrary").switch_connection(state["connection"])
+        self._route_command(f"ip -4 route flush table main exact {state['destination']}", sudo=True)
+        # Native dumps retain all route attributes; iproute2 restore needs seekable input on newer versions.
+        backup = shlex.quote(state["backup"])
+        command = ("snapshot=$(mktemp /tmp/robot-network-power-route.XXXXXX) || exit 1; "
+                   "trap 'rm -f \"$snapshot\"' EXIT; "
+                   f"printf '%s' {backup} | base64 -d > \"$snapshot\" && ip -4 route restore < \"$snapshot\"")
+        self._route_command(command, sudo=True)
+        self.native_route = None
+        logger.info(f"Restored the original route to {state['destination']}", also_console=True)
+
+    def log_network_power_phase_mean(self, source, label, mean):
+        mean = float(mean)
+        if not math.isfinite(mean):
+            raise ValueError(f"Invalid mean power for {label}")
+        message = f"{source} {label} average power: {mean:.2f} mW"
+        if self.previous_mean is not None:
+            change = mean - self.previous_mean
+            relative = (f"{100 * change / self.previous_mean:+.2f}%" if self.previous_mean
+                        else "N/A; previous mean is zero")
+            message += f"; change from previous phase: {change:+.2f} mW ({relative})"
+        logger.info(message, also_console=True)
+        self.previous_mean = mean
 
     @staticmethod
     def log_network_power_clock_offset(remote, before, after, tolerance=2):

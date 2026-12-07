@@ -60,6 +60,16 @@ on the server, including idle periods, and plots their rates beneath power. RX s
 TX shows HTTP/HTTPS responses. These are whole-interface counters, including unrelated traffic and protocol overhead,
 not successful-request or handshake rates. `LOCAL_IPERF_SERVER` retains support for serving from the Robot agent.
 
+`TEST_NATIVE_ETH_INTERFACE` defaults to `True`. Before starting the server monitor, Robot installs a temporary IPv4
+host route in net-vm to the test server through physical, non-USB Ethernet. That interface must already have an address
+and a usable route/gateway to the server. Teardown restores any previous host routes, including after a failed test.
+Only the server destination is rerouted; SSH management stays on its existing route. The test server must have a different
+IP from the SSH client. The server monitor follows the route back to the selected native source address.
+Use `--variable TEST_NATIVE_ETH_INTERFACE:False` to keep the target's existing routing instead.
+
+Each phase mean, including idle phases, logs the signed change in mW and percent from the preceding phase in that case.
+The first mean has no comparison; percentages are reported as unavailable if the preceding mean is zero.
+
 Phase labels are approximate: Robot timestamps streamed `Mirror ON/OFF` messages and accounts for the benchmark's
 one-second wait. Phase ends use its netem-statistics/result messages. Setup and reporting can add timing uncertainty;
 server traffic provides an independent view of when load starts and stops. All machines must use synchronized lab clocks.

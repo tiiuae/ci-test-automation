@@ -27,6 +27,7 @@ Test Teardown       Network Power Test Teardown
 
 
 *** Variables ***
+${TEST_NATIVE_ETH_INTERFACE}      ${True}
 ${GHAF_REPO_PATH}                 ${EMPTY}
 ${GHAF_REPO_URL}                  https://github.com/enesoztrk/ghaf.git
 ${GHAF_REPO_BRANCH}               feat/ids-vm
@@ -37,6 +38,7 @@ ${NETWORK_POWER_SOURCE}           ${EMPTY}
 ${NETWORK_POWER_PROFILE}          iperf
 ${NETWORK_POWER_MIRROR_STATE}     ${EMPTY}
 ${NETWORK_POWER_INTERFACE}        ${EMPTY}
+${NETWORK_POWER_CLIENT_ADDRESS}   ${EMPTY}
 ${NETWORK_POWER_SERVER_DIRECTORY}    ${EMPTY}
 ${NETWORK_POWER_RECORDING_STARTED}    ${False}
 ${NETWORK_POWER_OPEN_PORTS}       ${EMPTY}
@@ -173,8 +175,8 @@ Measure Network Power
     Set Test Variable    ${NETWORK_POWER_RECORD_ID}    ${BUILD_ID}-${safe_name}
     OperatingSystem.Create Directory    ${NETWORK_POWER_BENCH_DIR}
     Set Network Power Timeouts    ${noise_check}
-    Prepare Network Power Server
     Prepare Network Power Load
+    Prepare Network Power Server
     IF  '${source}' == 'physical'
         Start Required Power Measurement    ${NETWORK_POWER_RECORD_ID}    timeout=${POWER_LOG_TIMEOUT}
         Set Test Variable    ${NETWORK_POWER_POWER_FILE}    ${NETWORK_POWER_RECORD_ID}.csv
@@ -221,7 +223,7 @@ Log Network Power Average
     Save measurement interval    ${NETWORK_POWER_POWER_FILE}    '${start}'    '${end}'
     ...    ${interval}    ${False}    ${NETWORK_POWER_POWER_DIVIDER}
     ${mean}    Mean power    ${interval}
-    Log    ${NETWORK_POWER_SOURCE} ${label} average power: ${mean} mW    console=True
+    Log Network Power Phase Mean    ${NETWORK_POWER_SOURCE}    ${label}    ${mean}
 
 Set Network Power Timeouts
     [Arguments]    ${noise_check}
@@ -286,12 +288,28 @@ Prepare Network Power Server
         END
         Set Test Variable    ${MIRROR_BENCH_IPERF_SERVER}    ${TEST_SERVER_IP}
     END
+    Prepare Network Power Route
     Start Network Power Server
 
+Prepare Network Power Route
+    Switch to vm    ${NET_VM}
+    ${native}    Convert To Boolean    ${TEST_NATIVE_ETH_INTERFACE}
+    IF  ${native}
+        ${interface}    Get Interface name    native-eth
+        Configure Network Power Native Route    ${MIRROR_BENCH_IPERF_SERVER}    ${interface}
+    END
+    ${server}    Evaluate    shlex.quote($MIRROR_BENCH_IPERF_SERVER)    modules=shlex
+    ${route}    Run Command    ip -j route get ${server}
+    ${interface}    Evaluate    json.loads($route)[0]['dev']    modules=json
+    ${address}    Evaluate    json.loads($route)[0].get('prefsrc') or json.loads($route)[0]['src']    modules=json
+    Set Test Variable    ${NETWORK_POWER_INTERFACE}    ${interface}
+    Set Test Variable    ${NETWORK_POWER_CLIENT_ADDRESS}    ${address}
+    Log    Network load uses ${interface}, source ${address}, server ${MIRROR_BENCH_IPERF_SERVER}.    console=True
+
 Start Network Power Server
-    ${target}    Evaluate    shlex.quote($DEVICE_IP_ADDRESS)    modules=shlex
+    ${target}    Evaluate    shlex.quote($NETWORK_POWER_CLIENT_ADDRESS)    modules=shlex
     IF  '${LOCAL_IPERF_SERVER}' != '${EMPTY}'
-        ${route}    Run Process    ip    -j    route    get    ${DEVICE_IP_ADDRESS}
+        ${route}    Run Process    ip    -j    route    get    ${NETWORK_POWER_CLIENT_ADDRESS}
         Should Be Equal As Integers    ${route.rc}    0
         ${route_json}    Set Variable    ${route.stdout}
         ${directory}    Set Variable    ${NETWORK_POWER_BENCH_DIR}/server
@@ -348,10 +366,6 @@ Prepare Network Power Load
     Run Command    ids-mirror-bench --help | grep -- --phase-mode
     ${existing}    Execute Command    pgrep -f '[/]ids-mirror-bench( |$)' || true
     Should Be Empty    ${existing}    Another mirror benchmark is running on the target.
-    ${server}    Evaluate    shlex.quote($MIRROR_BENCH_IPERF_SERVER)    modules=shlex
-    ${route}    Run Command    ip -j route get ${server}
-    ${interface}    Evaluate    json.loads($route)[0]['dev']    modules=json
-    Set Test Variable    ${NETWORK_POWER_INTERFACE}    ${interface}
     Set Network Power Mirroring    active
 
 Run Network Power Load Phase
@@ -400,6 +414,7 @@ Network Power Test Teardown
     Run Keyword And Continue On Failure    Stop Network Power Server
     Run Keyword And Ignore Error    Terminate Process    network-power-iperf-server
     Run Keyword And Continue On Failure    Close Dedicated Iperf Server
+    Run Keyword And Continue On Failure    Restore Network Power Route
     Close All Connections
 
 Stop Network Power Server
