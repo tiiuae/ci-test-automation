@@ -23,7 +23,7 @@ from ai_investigation import attach_investigation, suite_blocked_tests
 
 def error_excerpt(message):
     """Keep the actual assertion/command error ahead of the interpretation."""
-    primary = re.split(r"\s+Also (?:keyword )?teardown failed:", message, maxsplit=1)[
+    primary = re.split(r"\s+Also (?:(?:keyword|parent suite) )?teardown failed:", message, maxsplit=1)[
         0
     ].strip()
     primary = re.sub(
@@ -94,23 +94,31 @@ def display_name(metadata):
 
 
 def error_groups(tests):
-    """Deduplicate original messages without replacing them with an AI description."""
+    """Group displayed setup/body error excerpts."""
     groups = {}
     for test in tests:
-        groups.setdefault(test["message"], []).append(test)
+        groups.setdefault(test_error_excerpt(test), []).append(test)
     return groups
 
 
 def failure_groups(tests):
-    """Share identical assessments within a configuration, retaining each test's evidence."""
+    """Group identical assessments or recorded symptoms, retaining each test's evidence."""
     groups = {}
     for index, test in enumerate(tests):
         ai = test.get("ai_assessment")
-        key = json.dumps(
-            {k: v for k, v in ai.items() if k not in ("case_id", "evidence", "related_test_urls")}, sort_keys=True
-        ) if ai else index
-        group = groups.setdefault(key, {"tests": [], "ai": dict(ai, evidence=[]) if ai else None})
+        if ai:
+            key = json.dumps({
+                k: v for k, v in ai.items()
+                if k not in ("case_id", "evidence", "related_test_urls", "failure_role")
+            }, sort_keys=True)
+        else:
+            message, primary_errors = recorded_error_key(test)
+            symptoms = tuple(dict.fromkeys(primary_errors)) or (message,)
+            key = ("recorded", symptoms) if message.strip() else index
+        group = groups.setdefault(key, {"tests": [], "primary_tests": [], "ai": dict(ai, evidence=[]) if ai else None})
         group["tests"].append(test)
+        if not ai or ai.get("failure_role", "primary") == "primary":
+            group["primary_tests"].append(test)
         if ai:
             for item in ai["evidence"]:
                 if item not in group["ai"]["evidence"]:
@@ -186,6 +194,14 @@ def symptom_error(message):
     )
 
 
+def recorded_error_key(test):
+    """Compare complete recorded errors, including the underlying setup/body failures."""
+    return symptom_error(test["message"]), tuple(sorted(
+        symptom_error(point["message"]) for point in test.get("primary_points", [])
+        if point.get("message", "").strip()
+    ))
+
+
 def shared_failure_groups(configurations):
     """Group exact or investigator-normalized symptoms across HW jobs."""
     candidates = defaultdict(list)
@@ -193,26 +209,38 @@ def shared_failure_groups(configurations):
         configuration["shared_failures"] = []
         for group in configuration["failure_groups"]:
             primary = (group["ai"] or {}).get("primary_error")
-            errors = tuple(sorted((test["name"], symptom_error(test["message"])) for test in group["tests"]))
-            if primary or any(message.strip() for _, message in errors):
-                key = ("primary", primary) if primary else ("exact", errors)
-                candidates[key].append((configuration, group))
+            # Match unreviewed tests individually, regardless of their local error group.
+            batches = [group["tests"]] if group["ai"] else [[test] for test in group["tests"]]
+            for tests in batches:
+                errors = tuple(sorted((test["name"], recorded_error_key(test)) for test in tests))
+                if primary or any(message.strip() for _, (message, _) in errors):
+                    key = ("primary", primary) if primary else ("exact", errors)
+                    candidates[key].append((configuration, group, tests))
     shared = []
     for key, members in candidates.items():
-        if len({id(configuration) for configuration, _ in members}) < 2:
+        if len({id(configuration) for configuration, _, _ in members}) < 2:
             continue
-        names = list(dict.fromkeys(test["name"] for _, group in members for test in group["tests"]))
-        message = key[1] if key[0] == "primary" else "\n".join(dict.fromkeys(error for _, error in key[1]))
-        incident = {"id": f"shared-failure-{len(shared) + 1}", "name": "; ".join(names),
+        message = key[1] if key[0] == "primary" else "\n".join(dict.fromkeys(error for _, (error, _) in key[1]))
+        incident = {"id": f"shared-failure-{len(shared) + 1}",
                     "message": message, "members": [], "assessments": []}
-        for configuration, group in members:
+        for configuration, group, tests in members:
+            primary_ids = {id(test) for test in group.get("primary_tests", group["tests"])}
             incident["members"].extend(
-                {"title": configuration["title"], "test": test, "reviewed": bool(group["ai"])}
-                for test in group["tests"]
+                {"title": configuration["title"], "test": test, "reviewed": bool(group["ai"]),
+                 "secondary": id(test) not in primary_ids}
+                for test in tests
             )
-            configuration["failure_groups"].remove(group)
+            matched_ids = {id(test) for test in tests}
+            group["tests"] = [test for test in group["tests"] if id(test) not in matched_ids]
+            group["primary_tests"] = [test for test in group["tests"] if id(test) in primary_ids]
+            if not group["tests"]:
+                configuration["failure_groups"].remove(group)
             if incident not in configuration["shared_failures"]:
                 configuration["shared_failures"].append(incident)
+        incident["primary_members"] = [member for member in incident["members"] if not member["secondary"]]
+        incident["secondary_members"] = [member for member in incident["members"] if member["secondary"]]
+        names = dict.fromkeys(member["test"]["name"] for member in incident["primary_members"])
+        incident["name"] = "; ".join(names) or "Secondary failures"
         incident["assessments"] = [group["ai"] for group in failure_groups(
             [member["test"] for member in incident["members"]]
         ) if group["ai"]]
@@ -221,6 +249,47 @@ def shared_failure_groups(configurations):
         )
         shared.append(incident)
     return shared
+
+
+def execution_error_groups(configurations):
+    """Group repeated diagnostics while retaining every original message and source."""
+    groups = {}
+    for index, configuration in enumerate(configurations):
+        configuration["execution_error_groups"] = []
+        for phase in configuration["run"]["phases"]:
+            for error in phase["execution_errors"]:
+                if error["level"] == "WARN":
+                    continue
+                message = error["message"]
+                normalized = message
+                if (message.startswith("Calling method 'end_test' of listener '")
+                        and "/ZephyrListener.py' failed:" in message):
+                    normalized = re.sub(r"'[^'\n]*/ZephyrListener\.py'", "'ZephyrListener.py'", message, count=1)
+                    normalized = re.sub(
+                        r"/rest/atm/1\.0/testrun/[^/\s]+/testcase/[^/\s]+/testresult(?=[\s?'\"]|$)",
+                        "/rest/atm/1.0/testrun/{test_run}/testcase/{test_case}/testresult",
+                        normalized,
+                    )
+                key = (error["level"], normalized)
+                if key not in groups:
+                    dns = re.search(r'NameResolutionError\("([^"\n]+)"\)', normalized)
+                    groups[key] = {
+                        "id": f"robot-diagnostic-{len(groups) + 1}", "level": error["level"],
+                        "message": "ZephyrListener.end_test: " + dns[1]
+                        if dns and normalized != message else normalized,
+                        "occurrences": [], "members": {},
+                    }
+                group = groups[key]
+                if group not in configuration["execution_error_groups"]:
+                    configuration["execution_error_groups"].append(group)
+                member = group["members"].setdefault((index, phase["xml_url"]), {
+                    "title": configuration["title"], "url": phase["xml_url"], "count": 0,
+                })
+                member["count"] += 1
+                group["occurrences"].append({
+                    "title": configuration["title"], "url": phase["xml_url"], "message": message,
+                })
+    return list(groups.values())
 
 
 def render(report, output, link=link, without_ai=False):
@@ -312,6 +381,7 @@ def render(report, output, link=link, without_ai=False):
             "dependent": dependent, "has_tests": any(p["tests"] for p in run["phases"]),
         })
     shared_failures = shared_failure_groups(configurations)
+    execution_diagnostics = execution_error_groups(configurations)
     for configuration in configurations:
         run = configuration["run"]
         status = run["metadata"].get("status")
@@ -319,14 +389,17 @@ def render(report, output, link=link, without_ai=False):
             configuration["failure_groups"] or any(configuration["dependent"].values()) or run["gaps"]
             or any(
                 any(issue["url"] not in configuration["grouped_suite_urls"] for issue in phase["suite_failures"])
-                or any(error["level"] != "WARN" for error in phase["execution_errors"])
                 for phase in run["phases"]
             )
             or status not in ("SUCCESS", "FAILURE")
-            or (status == "FAILURE" and not configuration["shared_failures"])
+            or (
+                status == "FAILURE" and not configuration["shared_failures"]
+                and not (configuration["has_tests"] and configuration["execution_error_groups"])
+            )
         )
     context = {
         "shared_failures": shared_failures,
+        "execution_diagnostics": execution_diagnostics,
         "report": {key: value for key, value in report.items() if key != "targets"},
         "date": date, "configurations": configurations,
         "missing": [t for t in report["targets"] if t.get("not_run_reason")],

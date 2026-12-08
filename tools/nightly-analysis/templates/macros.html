@@ -18,7 +18,7 @@
 {% endif %}
 {%- endmacro %}
 
-{% macro hardware_outcome(run) -%}
+{% macro hardware_outcome(run, detailed=True) -%}
 {% set metadata = run.metadata %}
 {% set job = metadata.get('job', {}) %}
 {% set status = job.get('result') or metadata.get('status') or 'UNKNOWN' %}
@@ -42,9 +42,13 @@ Result collection status: {{ metadata.status }}.
 <p class="meta">The job failure reason is not available in the collected evidence.</p>
 {% endif %}
 {% if run.get('diagnostic_notes') %}
+{% if detailed %}
 <details><summary>Job diagnostic limitations</summary><ul>
 {% for note in run.diagnostic_notes %}<li>{{ note }}</li>{% endfor %}
 </ul></details>
+{% else %}
+<p>Job diagnostic limitations: {{ run.diagnostic_notes|join('; ') }}</p>
+{% endif %}
 {% endif %}
 {%- endmacro %}
 
@@ -55,7 +59,7 @@ Result collection status: {{ metadata.status }}.
 {% if show_tests or errors|length > 1 %}
 {% for test in tests %}{{ link(test.url, test.name) }}{{ ', ' if not loop.last else '' }}{% endfor %}:<br>
 {% endif %}
-<code class="error-message">{{ message if members|length > 1 else tests[0]|test_error_excerpt }}</code><br>
+<code class="error-message">{{ message }}</code><br>
 {% endfor %}
 {%- endmacro %}
 
@@ -89,19 +93,28 @@ Result collection status: {{ metadata.status }}.
 <p class="meta">Repeated symptoms across HW jobs; a common root cause is not established by matching errors alone.</p>
 {% for incident in shared_failures %}
 <div id="{{ incident.id }}"><h3>{{ incident.name }}</h3>
+{% if not incident.primary_members %}
+<p>Affected configurations: {{ incident.members|map(attribute='title')|unique|join(', ') }}</p>
+{% endif %}
 {% if detailed %}
 <pre class="error-message">{{ incident.message }}</pre>
-{% set members = incident.members %}
+{% set members = incident.primary_members %}
 <p>Affected configurations:<br>
 {% else %}
-{% set example = incident.members[0] %}
+{% if incident.primary_members %}
+{% set example = incident.primary_members[0] %}
 <p>Example: {{ example.title }} · {{ link(example.test.url, example.test.name) }}
 {% if incident.partial_review and not example.reviewed %}
 · Underlying cause is unknown (no AI assessment).
 {% endif %}</p>
-<pre class="error-message">{{ example.test.message }}</pre>
-{% set members = incident.members[1:] %}
+<pre class="error-message">{{ example.test|test_error_excerpt }}</pre>
+{% set members = incident.primary_members[1:] %}
 <p>Similar failures on:<br>
+{% else %}
+<pre class="error-message">{{ incident.message }}</pre>
+{% set members = [] %}
+<p>
+{% endif %}
 {% endif %}
 {% for member in members %}
 {{ member.title }} · {{ link(member.test.url, member.test.name) }}
@@ -128,6 +141,36 @@ Result collection status: {{ metadata.status }}.
 {% elif incident.assessments %}
 <p>Per-target AI assessments differ; see individual evidence in the full report.</p>
 {% else %}<p>Underlying cause is unknown.</p>{% endif %}
+{% if incident.secondary_members %}
+{% set count = incident.secondary_members|length %}
+<p>Secondary failures: {{ count }} {{ 'test' if count == 1 else 'tests' }}.
+Affected configurations: {{ incident.secondary_members|map(attribute='title')|unique|join(', ') }}.
+Individual errors are in the full report.</p>
+{% endif %}
+{% endif %}
+</div>
+{% endfor %}
+</section>
+{% endif %}
+{%- endmacro %}
+
+{% macro robot_diagnostics(detailed=False) -%}
+{% if execution_diagnostics %}
+<section><h2>Robot execution errors</h2>
+{% for group in execution_diagnostics %}
+<div id="{{ group.id }}">
+{% set count = group.occurrences|length %}
+<p><strong>Robot {{ group.level }} · {{ count }} occurrence{{ 's' if count != 1 else '' }}</strong><br>
+{{ group.message }}</p>
+<p>{% for member in group.members.values() %}
+{{ link(member.url, member.title) }} · {{ member.count }} occurrence{{ 's' if member.count != 1 else '' }}<br>
+{% endfor %}</p>
+{% if detailed %}
+<details><summary>Original Robot messages and evidence</summary>
+{% for item in group.occurrences %}
+<p>{{ link(item.url, item.title) }}</p><pre>{{ item.message }}</pre>
+{% endfor %}
+</details>
 {% endif %}
 </div>
 {% endfor %}

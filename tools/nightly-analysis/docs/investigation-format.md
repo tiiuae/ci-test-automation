@@ -47,10 +47,15 @@ same. Prepare a fresh packet and review affected conclusions when the digest cha
 | `source_refs` | Optional array of objects with nonempty `url`, `revision` and `note`. |
 | `summary` | Optional nonempty single-line text, at most 320 characters. No publication is triggered. |
 | `primary_error` | Optional nonempty text identifying a verified shared symptom for grouping. |
+| `failure_role` | Optional `primary` (default) or `secondary`; the latter requires `primary_error`. |
 | `related_test_urls` | Optional nonempty array of unique URLs for related suite-fixture-blocked FAIL tests. |
 
 Use `primary_error` only when evidence establishes that the case is affected by
 that failure. Original per-test errors remain visible; this field does not replace them.
+`failure_role` identifies a case as primary or secondary within a shared incident.
+Secondary cases appear as a count in the summary, with individual evidence in the
+full report. A secondary classification requires supporting evidence in the case;
+matching error text alone does not establish a dependency.
 Set `related_test_urls` on the primary case, together with `primary_error`, to
 include blocked tests from the same configuration in the shared failure. These
 are existing test records, not additional finding case IDs. The summary omits
