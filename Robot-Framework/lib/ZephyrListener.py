@@ -21,32 +21,86 @@ robot_status_to_zephyr = {
 # each tuple represents (%Installer%, %Secure Boot%, %Architecture%)
 target_to_cycle_map = {
     'orin-agx64': {
-        (False, True, 'x86_64'): "SSRCSP-C223",
-        (False, True, 'aarch64'): "SSRCSP-C222",
+        (False, True, 'x86_64'):{
+            "test_cycle": "SSRCSP-C223",
+            "env_name": "[A] Orin-Agx64 Secure Boot X86_64"
+        },
+        (False, True, 'aarch64'):{
+            "test_cycle": "SSRCSP-C222",
+            "env_name": "[A] Orin-Agx64 Secure Boot Aarch64"
+        },
     },
     'orin-agx': {
-        (False, False, 'x86_64'): "SSRCSP-C225",
-        (False, False, 'aarch64'): "SSRCSP-C224",
-        (False, True, 'x86_64'): "SSRCSP-C236",
-        (False, True, 'aarch64'): "SSRCSP-C235",
+        (False, False, 'x86_64'):{
+            "test_cycle": "SSRCSP-C225",
+            "env_name": "[A] Orin-Agx X86_64"
+        },
+        (False, False, 'aarch64'): {
+            "test_cycle": "SSRCSP-C224",
+            "env_name": "[A] Orin-Agx Aarch64"
+        },
+        (False, True, 'x86_64'):{
+            "test_cycle": "SSRCSP-C236",
+            "env_name": "[A] Orin-Agx Secure Boot X86_64"
+        },
+        (False, True, 'aarch64'): {
+            "test_cycle": "SSRCSP-C235",
+            "env_name": "[A] Orin-Agx Secure Boot Aarch64"
+        },
     },
     'orin-nx': {
-        (False, False, 'x86_64'): "SSRCSP-C221",
-        (False, False, 'aarch64'): "SSRCSP-C220",
-        (False, True, 'x86_64'): "SSRCSP-C238",
-        (False, True, 'aarch64'): "SSRCSP-C237",
+        (False, False, 'x86_64'): {
+            "test_cycle": "SSRCSP-C221",
+            "env_name": "[A] Orin-Nx X86_64"
+        },
+        (False, False, 'aarch64'): {
+            "test_cycle": "SSRCSP-C220",
+            "env_name": "[A] Orin-Nx Aarch64"
+        },
+        (False, True, 'x86_64'): {
+            "test_cycle": "SSRCSP-C238",
+            "env_name": "[A] Orin-Nx Secure Boot X86_64"
+        },
+        (False, True, 'aarch64'): {
+            "test_cycle": "SSRCSP-C237",
+            "env_name": "[A] Orin-Nx Secure Boot Aarch64"
+        },
     },
     'darp11': {
-        (True, True,   'x86_64'): "SSRCSP-C216",
-        (True, False,  'x86_64'): "SSRCSP-C218",
-        (False, True,  'x86_64'): "SSRCSP-C217",
-        (False, False, 'x86_64'): "SSRCSP-C219",
+        (True, True,   'x86_64'): {
+            "test_cycle": "SSRCSP-C216",
+            "env_name": "[A] Darter Pro Installer Secure Boot"
+        },
+        (True, False,  'x86_64'): {
+            "test_cycle": "SSRCSP-C218",
+            "env_name": "[A] Darter Pro Installer"
+        },
+        (False, True,  'x86_64'): {
+            "test_cycle": "SSRCSP-C217",
+            "env_name": "[A] Darter Pro Secure Boot"
+        },
+        (False, False, 'x86_64'): {
+            "test_cycle": "SSRCSP-C219",
+            "env_name": "[A] Darter Pro"
+        },
     },
     'lenovo-x1':{
-        (True, True,   'x86_64'): "SSRCSP-C213",
-        (True, False,  'x86_64'): "SSRCSP-C214",
-        (False, True,  'x86_64'): "SSRCSP-C212",
-        (False, False, 'x86_64'): "SSRCSP-C226",
+        (True, True,   'x86_64'): {
+            "test_cycle": "SSRCSP-C213",
+            "env_name": "[A] Lenovo-X1 Installer Secure Boot"
+        },
+        (True, False,  'x86_64'):{
+            "test_cycle": "SSRCSP-C214",
+            "env_name": "[A] Lenovo-X1 Installer"
+        },
+        (False, True,  'x86_64'): {
+            "test_cycle": "SSRCSP-C212",
+            "env_name": "[A] Lenovo-X1 Secure Boot"
+        },
+        (False, False, 'x86_64'): {
+            "test_cycle": "SSRCSP-C226",
+            "env_name": "[A] Lenovo-X1"
+        },
     }
 }
 NIGHTLY_SUMMARY_CASE = "SSRCSP-T526"
@@ -92,14 +146,21 @@ class ZephyrListener:
 
         return self.parse_target(job_env_var, device_type_env_var)
 
-    def get_test_cycle(self):
-        """Getting test cycle for saving results"""
+    def _get_data_from_test_cycle_map(self):
         target = self.get_target()
         device = target['device']
         secure_boot = target['secure boot']
         installer = target['installer']
         aarch = target['aarch']
         return target_to_cycle_map[device][(installer, secure_boot, aarch)]
+
+    def get_test_cycle(self):
+        """Getting test cycle for saving results"""
+        return self._get_data_from_test_cycle_map()['test_cycle']
+
+    def get_zephyr_env_name(self):
+        """Getting test cycle for saving results"""
+        return self._get_data_from_test_cycle_map()['env_name']
 
     def find_zephyr_tag(self, tags):
         """Getting test tag from tags section"""
@@ -115,10 +176,13 @@ class ZephyrListener:
                 zephyr_tag = self.find_zephyr_tag(result.tags)
                 status = robot_status_to_zephyr[result.status]
                 test_cycle = self.get_test_cycle()
+                env_name = self.get_zephyr_env_name()
                 if test_cycle and zephyr_tag:
                     logger.debug(
                         f"Saving test results to Zephyr.\n Test name: {test.name}\n Test tag: {zephyr_tag}\n Test Cycle: {test_cycle}\n")
-                    execution = self.zephyr.create_test_result(test_run_key=test_cycle, test_case_key=zephyr_tag, status=status, comment=self.get_message_for_result(result))
+                    execution = self.zephyr.create_test_result(
+                        test_run_key=test_cycle, test_case_key=zephyr_tag, status=status,
+                        comment=self.get_message_for_result(result), env_name=env_name)
                     execution_id = execution['id']
                 else:
                     logger.error(f"Failed to save test results to Zephyr.\n Test name: {test.name}\n Test tag: {zephyr_tag}\n Test Cycle: {test_cycle}\n")

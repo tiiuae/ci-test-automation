@@ -132,6 +132,7 @@ class Zephyr:
             test_case_key: str,
             status: str,
             comment = "",
+            env_name=None,
             actual_end_date=None
     ):
         """
@@ -148,6 +149,8 @@ class Zephyr:
         }
         if actual_end_date is not None:
             payload['actualEndDate'] = actual_end_date
+        if env_name is not None:
+            payload["environment"] = env_name
         return self._request(
             "POST",
             f"testrun/{test_run_key}/testcase/{test_case_key}/testresult",
