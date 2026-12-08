@@ -4,7 +4,11 @@
 
 *** Settings ***
 Documentation       Network load power consumption tests
+...                 Clones Ghaf's feat/ids-vm branch for run-mirror-bench.sh, unless GHAF_REPO_PATH is provided.
+...                 Each case records idle and OFF/ON comparisons, with server-interface RX/TX rates.
+...                 Phase labels use received benchmark messages and are approximate; clocks rely on lab NTP.
 
+Library             ../../lib/NetworkPowerMeasurements.py
 Library             Collections
 Library             OperatingSystem
 Library             Process
@@ -15,146 +19,219 @@ Resource            ../../resources/ssh_keywords.resource
 
 Suite Setup         Run Keywords    Check Network Power Iperf Server Variables
 ...                 AND             Ensure balanced power profile
+...                 AND             Prepare Ghaf Benchmark Checkout
+Suite Teardown      Remove Ghaf Benchmark Checkout
+Test Teardown       Network Power Test Teardown
 
 
 *** Variables ***
-${MIRROR_BENCH_WINDOW}           90
-${MIRROR_BENCH_TIMEOUT}          300
-${IPERF_SERVER_TIMEOUT}          420
-${POWER_LOG_TIMEOUT}             540
-
-${MIRROR_BENCH_ITERATIONS}       1
-${MIRROR_BENCH_START_ATTEMPTS}   5
-${MIRROR_BENCH_START_INTERVAL}   5s
-${MIRROR_BENCH_SCRIPT}           ${CURDIR}/run-mirror-bench.sh
-${LOCAL_IPERF_SERVER}            ${EMPTY}
-${MIRROR_BENCH_IPERF_SERVER}     ${EMPTY}
-${IPERF_SERVER_CONNECTION}       ${EMPTY}
-${IPERF_SERVER_STARTED}          ${False}
-${IPERF_SERVER_LOCK_FILE}        /tmp/robot-network-power-iperf.lock
-${IPERF_SERVER_LOCK_ACQUIRED}    ${False}
+${TEST_NATIVE_ETH_INTERFACE}      ${False}
+${GHAF_REPO_PATH}                 ${EMPTY}
+${GHAF_REPO_URL}                  https://github.com/enesoztrk/ghaf.git
+${GHAF_REPO_BRANCH}               feat/ids-vm
+${NETWORK_POWER_CHECKOUT_DIRECTORY}    ${EMPTY}
+${MIRROR_BENCH_SCRIPT}            ${GHAF_REPO_PATH}/.claude/skills/ghaf-mirror-bench/scripts/run-mirror-bench.sh
+${NETWORK_POWER_FLOW_RATE}        200
+${NETWORK_POWER_SOURCE}           ${EMPTY}
+${NETWORK_POWER_PROFILE}          iperf
+${NETWORK_POWER_MIRROR_STATE}     ${EMPTY}
+${NETWORK_POWER_INTERFACE}        ${EMPTY}
+${NETWORK_POWER_CLIENT_ADDRESS}   ${EMPTY}
+${NETWORK_POWER_SERVER_DIRECTORY}    ${EMPTY}
+${NETWORK_POWER_RECORDING_STARTED}    ${False}
+${NETWORK_POWER_OPEN_PORTS}       ${EMPTY}
+${NETWORK_POWER_SERVER_SCRIPT}    ${CURDIR}/../../test-files/network_power_server.py
+${LOCAL_IPERF_SERVER}             ${EMPTY}
+${MIRROR_BENCH_IPERF_SERVER}       ${EMPTY}
+${IPERF_SERVER_CONNECTION}        ${EMPTY}
+${IPERF_SERVER_STARTED}           ${False}
+${IPERF_SERVER_LOCK_FILE}         /tmp/robot-network-power-iperf.lock
+${IPERF_SERVER_LOCK_ACQUIRED}     ${False}
 
 
 *** Test Cases ***
-Measure Physical Power During Mirror Network Load
-    [Documentation]    Measure external power for 60s idle, mirroring ON, mirroring OFF, and idle after.
-    [Tags]             network-load-power  lab-only
-    [Setup]            Run Keywords    Require Power Measurement Agent
-    ...                AND             Prepare Network Power Iperf Server
+Power During Iperf 50M With Noise Check
+    [Tags]             network-load-bulk  network-load-matchall  network-load-power  network-power-iperf-50m-noise
+    ...    lab-only
+    [Setup]            Require Power Measurement Agent
+    Set Test Variable    ${MIRROR_BENCH_WINDOW}    120
+    Measure Network Power    iperf    physical    bandwidth=50M
+    ...    classifier=matchall    noise_check=${True}
 
-    Start Required Power Measurement    ${BUILD_ID}-mirror-network-load    timeout=${POWER_LOG_TIMEOUT}
+Power During Iperf 100M
+    [Tags]             network-load-bulk  network-load-matchall  network-load-power  network-power-iperf-100m  lab-only
+    [Setup]            Require Power Measurement Agent
+    Set Test Variable    ${MIRROR_BENCH_WINDOW}    120
+    Measure Network Power    iperf    physical    bandwidth=100M
+    ...    classifier=matchall    noise_check=${False}
 
-    Set timestamp       physical_idle_start
-    Wait                ${MIRROR_BENCH_WINDOW}
-    Set timestamp       physical_idle_end
+Power During Iperf 500M
+    [Tags]             network-load-bulk  network-load-matchall  network-load-power  network-power-iperf-500m  lab-only
+    [Setup]            Require Power Measurement Agent
+    Set Test Variable    ${MIRROR_BENCH_WINDOW}    120
+    Measure Network Power    iperf    physical    bandwidth=500M
+    ...    classifier=matchall    noise_check=${False}
 
-    Run Mirror Bench And Measure Load Window
-    ...    physical_mirroring_on_start
-    ...    physical_mirroring_on_end
-    ...    physical_mirroring_off_start
-    ...    physical_mirroring_off_end
-    ...    physical_mirror_bench_end
+Power During Iperf 1G
+    [Tags]             network-load-bulk  network-load-matchall  network-load-power  network-power-iperf-1g  lab-only
+    [Setup]            Require Power Measurement Agent
+    Set Test Variable    ${MIRROR_BENCH_WINDOW}    120
+    Measure Network Power    iperf    physical    bandwidth=1G
+    ...    classifier=matchall    noise_check=${False}
 
-    Set timestamp       physical_idle_after_start
-    Wait                ${MIRROR_BENCH_WINDOW}
-    Set timestamp       physical_idle_after_end
+Power During Short HTTP And TLS Flows
+    [Tags]             network-load-http  network-load-matchall  network-load-power  network-load-tls
+    ...    network-power-http-tls  lab-only
+    [Setup]            Require Power Measurement Agent
+    Set Test Variable    ${MIRROR_BENCH_WINDOW}    120
+    Measure Network Power    short-flows,short-tls-flows    physical    bandwidth=${EMPTY}
+    ...    classifier=matchall    noise_check=${False}
 
-    Get power record    ${BUILD_ID}-mirror-network-load.csv
-    ${idle_before_power}    Calculate average power over interval
-    ...                 ${BUILD_ID}-mirror-network-load
-    ...                 ${physical_idle_start}
-    ...                 ${physical_idle_end}
-    ${mirroring_on_power}    Calculate average power over interval
-    ...                 ${BUILD_ID}-mirror-network-load
-    ...                 ${physical_mirroring_on_start}
-    ...                 ${physical_mirroring_on_end}
-    ${mirroring_off_power}    Calculate average power over interval
-    ...                 ${BUILD_ID}-mirror-network-load
-    ...                 ${physical_mirroring_off_start}
-    ...                 ${physical_mirroring_off_end}
-    ${idle_after_power}    Calculate average power over interval
-    ...                 ${BUILD_ID}-mirror-network-load
-    ...                 ${physical_idle_after_start}
-    ...                 ${physical_idle_after_end}
-    &{plot_events}      Create Dictionary
-    Set To Dictionary   ${plot_events}    ${physical_idle_start}              Idle
-    Set To Dictionary   ${plot_events}    ${physical_mirroring_on_start}      Iperf mirroring on
-    Set To Dictionary   ${plot_events}    ${physical_mirroring_off_start}     Iperf mirroring off
-    Set To Dictionary   ${plot_events}    ${physical_idle_after_start}        Idle
-    Log                 Physical idle before average power: ${idle_before_power} mW    console=True
-    Log                 Physical iperf mirroring on average power: ${mirroring_on_power} mW    console=True
-    Log                 Physical iperf mirroring off average power: ${mirroring_off_power} mW    console=True
-    Log                 Physical idle after average power: ${idle_after_power} mW    console=True
-    Generate power plot
-    ...    ${BUILD_ID}-mirror-network-load
-    ...    Network load effect on power consumption
-    ...    ${plot_events}
-    [Teardown]         Physical Power Test Teardown
+Power During Iperf 500M With Selective Mirroring
+    [Tags]             network-load-bulk  network-load-power  network-load-selective  network-power-iperf-500m-selective
+    ...    lab-only
+    [Setup]            Require Power Measurement Agent
+    Set Test Variable    ${MIRROR_BENCH_WINDOW}    120
+    Measure Network Power    iperf    physical    bandwidth=500M
+    ...    classifier=deployed    noise_check=${False}
 
-Measure BAT0 Power During Mirror Network Load
-    [Documentation]    Measure BAT0-reported power for 60s idle and 60s during mirror benchmark network load.
-    ...                This test case if meant for local reference measurement only when external power measurement
-    ...                equipment is not available.
-    ...                To be run on battery, charger unplugged (otherwise bat0 does not represent power consumption)
-    [Tags]             network-load-bat0
-    [Setup]            Run Keywords    Multiply Test Timing Variables    2
-    ...                AND             Require BAT0 Discharging
-    ...                AND             Prepare Network Power Iperf Server
+BAT0 Power During Iperf 50M With Noise Check
+    [Tags]             network-load-bat0  network-load-bulk  network-load-matchall  network-power-bat0-iperf-50m-noise
+    [Setup]            Require BAT0 Discharging
+    Set Test Variable    ${MIRROR_BENCH_WINDOW}    120
+    Measure Network Power    iperf    bat0    bandwidth=50M
+    ...    classifier=matchall    noise_check=${True}
 
-    Start BAT0 power logging    timeout=${POWER_LOG_TIMEOUT}    overwrite=true
+BAT0 Power During Iperf 100M
+    [Tags]             network-load-bat0  network-load-bulk  network-load-matchall  network-power-bat0-iperf-100m
+    [Setup]            Require BAT0 Discharging
+    Set Test Variable    ${MIRROR_BENCH_WINDOW}    120
+    Measure Network Power    iperf    bat0    bandwidth=100M
+    ...    classifier=matchall    noise_check=${False}
 
-    Set timestamp       bat0_idle_start
-    Wait                ${MIRROR_BENCH_WINDOW}
-    Set timestamp       bat0_idle_end
+BAT0 Power During Iperf 500M
+    [Tags]             network-load-bat0  network-load-bulk  network-load-matchall  network-power-bat0-iperf-500m
+    [Setup]            Require BAT0 Discharging
+    Set Test Variable    ${MIRROR_BENCH_WINDOW}    120
+    Measure Network Power    iperf    bat0    bandwidth=500M
+    ...    classifier=matchall    noise_check=${False}
 
-    Run Mirror Bench And Measure Load Window
-    ...    bat0_mirroring_on_start
-    ...    bat0_mirroring_on_end
-    ...    bat0_mirroring_off_start
-    ...    bat0_mirroring_off_end
-    ...    bat0_mirror_bench_end
+BAT0 Power During Iperf 1G
+    [Tags]             network-load-bat0  network-load-bulk  network-load-matchall  network-power-bat0-iperf-1g
+    [Setup]            Require BAT0 Discharging
+    Set Test Variable    ${MIRROR_BENCH_WINDOW}    120
+    Measure Network Power    iperf    bat0    bandwidth=1G
+    ...    classifier=matchall    noise_check=${False}
 
-    Set timestamp       bat0_idle_after_start
-    Wait                ${MIRROR_BENCH_WINDOW}
-    Set timestamp       bat0_idle_after_end
+BAT0 Power During Short HTTP And TLS Flows
+    [Tags]             network-load-bat0  network-load-http  network-load-matchall  network-load-tls
+    ...    network-power-bat0-http-tls
+    [Setup]            Require BAT0 Discharging
+    Set Test Variable    ${MIRROR_BENCH_WINDOW}    120
+    Measure Network Power    short-flows,short-tls-flows    bat0    bandwidth=${EMPTY}
+    ...    classifier=matchall    noise_check=${False}
 
-    &{plot_events}      Create Dictionary
-    Set To Dictionary   ${plot_events}    ${bat0_idle_start}              Idle
-    Set To Dictionary   ${plot_events}    ${bat0_mirroring_on_start}      Iperf mirroring on
-    Set To Dictionary   ${plot_events}    ${bat0_mirroring_off_start}     Iperf mirroring off
-    Set To Dictionary   ${plot_events}    ${bat0_idle_after_start}        Idle
-    Plot BAT0 power log    ${plot_events}
-    ${idle_before_power}      Calculate BAT0 average power over interval    ${bat0_idle_start}    ${bat0_idle_end}
-    ${mirroring_on_power}     Calculate BAT0 average power over interval
-    ...                       ${bat0_mirroring_on_start}
-    ...                       ${bat0_mirroring_on_end}
-    ${mirroring_off_power}    Calculate BAT0 average power over interval
-    ...                       ${bat0_mirroring_off_start}
-    ...                       ${bat0_mirroring_off_end}
-    ${idle_after_power}       Calculate BAT0 average power over interval
-    ...                       ${bat0_idle_after_start}
-    ...                       ${bat0_idle_after_end}
-    Log                       BAT0 idle before average power: ${idle_before_power} mW    console=True
-    Log                       BAT0 iperf mirroring on average power: ${mirroring_on_power} mW    console=True
-    Log                       BAT0 iperf mirroring off average power: ${mirroring_off_power} mW    console=True
-    Log                       BAT0 idle after average power: ${idle_after_power} mW    console=True
-    [Teardown]         BAT0 Power Test Teardown
+BAT0 Power During Iperf 500M With Selective Mirroring
+    [Tags]             network-load-bat0  network-load-bulk  network-load-selective
+    ...    network-power-bat0-iperf-500m-selective
+    [Setup]            Require BAT0 Discharging
+    Set Test Variable    ${MIRROR_BENCH_WINDOW}    120
+    Measure Network Power    iperf    bat0    bandwidth=500M
+    ...    classifier=deployed    noise_check=${False}
 
 
 *** Keywords ***
-Multiply Test Timing Variables
-    [Arguments]    ${multiplier}=1
-    IF  ${multiplier} == 1
-        RETURN
+Prepare Ghaf Benchmark Checkout
+    IF  '${GHAF_REPO_PATH}' == '${EMPTY}'
+        ${directory}    Evaluate    tempfile.mkdtemp(prefix='robot-network-power-ghaf-')    modules=tempfile
+        Set Suite Variable    ${NETWORK_POWER_CHECKOUT_DIRECTORY}    ${directory}
+        Set Suite Variable    ${GHAF_REPO_PATH}    ${directory}/ghaf
+        ${result}    Run Process    git    clone    --depth    1    --single-branch
+        ...    --branch    ${GHAF_REPO_BRANCH}    ${GHAF_REPO_URL}    ${GHAF_REPO_PATH}
+        ...    timeout=5min    on_timeout=kill
+        Should Be Equal As Integers    ${result.rc}    0    Ghaf clone failed: ${result.stderr}
     END
-    ${mirror_bench_window}      Evaluate    int(${MIRROR_BENCH_WINDOW} * ${multiplier})
-    ${mirror_bench_timeout}     Evaluate    int(${MIRROR_BENCH_TIMEOUT} * ${multiplier})
-    ${iperf_server_timeout}     Evaluate    int(${IPERF_SERVER_TIMEOUT} * ${multiplier})
-    ${power_log_timeout}        Evaluate    int(${POWER_LOG_TIMEOUT} * ${multiplier})
-    Set Test Variable    ${MIRROR_BENCH_WINDOW}      ${mirror_bench_window}
-    Set Test Variable    ${MIRROR_BENCH_TIMEOUT}     ${mirror_bench_timeout}
-    Set Test Variable    ${IPERF_SERVER_TIMEOUT}     ${iperf_server_timeout}
-    Set Test Variable    ${POWER_LOG_TIMEOUT}        ${power_log_timeout}
+    Set Suite Variable    ${MIRROR_BENCH_SCRIPT}
+    ...    ${GHAF_REPO_PATH}/.claude/skills/ghaf-mirror-bench/scripts/run-mirror-bench.sh
+    OperatingSystem.File Should Exist    ${MIRROR_BENCH_SCRIPT}
+
+Remove Ghaf Benchmark Checkout
+    IF  '${NETWORK_POWER_CHECKOUT_DIRECTORY}' != '${EMPTY}'
+        OperatingSystem.Remove Directory    ${NETWORK_POWER_CHECKOUT_DIRECTORY}    recursive=True
+        Set Suite Variable    ${NETWORK_POWER_CHECKOUT_DIRECTORY}    ${EMPTY}
+    END
+
+Measure Network Power
+    [Arguments]    ${profile}    ${source}=physical    ${bandwidth}=${EMPTY}
+    ...    ${classifier}=matchall    ${noise_check}=${False}
+    Set Test Variable    ${NETWORK_POWER_SOURCE}    ${source}
+    Set Test Variable    ${NETWORK_POWER_PROFILE}    ${profile}
+    ${ports}    Configure Network Power Profile    ${profile}    ${NETWORK_POWER_FLOW_RATE}
+    Set Test Variable    ${NETWORK_POWER_SERVER_PORTS}    ${ports}
+    ${safe_name}    Replace String    ${TEST NAME}    ${SPACE}    _
+    Set Test Variable    ${NETWORK_POWER_BENCH_DIR}    ${OUTPUT_DIR}/mirror-bench/${safe_name}
+    Set Test Variable    ${NETWORK_POWER_RECORD_ID}    ${BUILD_ID}-${safe_name}
+    OperatingSystem.Create Directory    ${NETWORK_POWER_BENCH_DIR}
+    Set Network Power Timeouts    ${noise_check}
+    Prepare Network Power Server
+    IF  '${source}' == 'physical'
+        Start Required Power Measurement    ${NETWORK_POWER_RECORD_ID}    timeout=${POWER_LOG_TIMEOUT}
+        Set Test Variable    ${NETWORK_POWER_POWER_FILE}    ${NETWORK_POWER_RECORD_ID}.csv
+        Set Test Variable    ${NETWORK_POWER_POWER_DIVIDER}    1
+    ELSE
+        Start BAT0 power logging    timeout=${POWER_LOG_TIMEOUT}    overwrite=true
+        Set Test Variable    ${NETWORK_POWER_POWER_FILE}    bat0_power_logger.csv
+        Set Test Variable    ${NETWORK_POWER_POWER_DIVIDER}    1000
+    END
+    Set Test Variable    ${NETWORK_POWER_RECORDING_STARTED}    ${True}
+    Log Clock Offset
+    Set timestamp    network_idle_start    exclude_millis=no
+    Wait    ${MIRROR_BENCH_WINDOW}
+    Set timestamp    network_idle_end    exclude_millis=no
+    Run Network Power Load Phase    off    off-before    ${bandwidth}    ${classifier}
+    Run Network Power Load Phase    on    on    ${bandwidth}    ${classifier}
+    IF  $noise_check
+        Run Network Power Load Phase    off    off-after    ${bandwidth}    ${classifier}
+    END
+    Set timestamp    network_idle_after_start    exclude_millis=no
+    Wait    ${MIRROR_BENCH_WINDOW}
+    Set timestamp    network_idle_after_end    exclude_millis=no
+    Stop Network Power Server
+    ${events}    Validate Network Power Timeline
+    ...    ${network_idle_start}    ${network_idle_end}    ${network_idle_after_start}    ${network_idle_after_end}
+    IF  '${source}' == 'physical'
+        Get power record    ${NETWORK_POWER_POWER_FILE}
+    ELSE
+        Switch to vm    ${HOST}
+        Kill process by name    bat0_power_logger    True    ${False}
+        SSHLibrary.Get File    /tmp/bat0_power_logger.csv    ${LOGGED_PARAMS_DIR}${NETWORK_POWER_POWER_FILE}
+    END
+    Plot Network Power Results    ${events}
+    Log Network Power Average    Idle before    ${network_idle_start}    ${network_idle_end}
+    ${phases}    Get Network Power Phases
+    FOR    ${phase}    IN    @{phases}
+        Log Network Power Average    ${phase}[label]    ${phase}[start]    ${phase}[end]
+    END
+    Log Network Power Average    Idle after    ${network_idle_after_start}    ${network_idle_after_end}
+
+Log Network Power Average
+    [Arguments]    ${label}    ${start}    ${end}
+    ${interval}    Set Variable    ${NETWORK_POWER_RECORD_ID}-interval.csv
+    Save measurement interval    ${NETWORK_POWER_POWER_FILE}    '${start}'    '${end}'
+    ...    ${interval}    ${False}    ${NETWORK_POWER_POWER_DIVIDER}
+    ${mean}    Mean power    ${interval}
+    Log Network Power Phase Mean    ${NETWORK_POWER_SOURCE}    ${label}    ${mean}
+    ...    ${NETWORK_POWER_BENCH_DIR}/server-traffic.csv    ${start}    ${end}
+
+Set Network Power Timeouts
+    [Arguments]    ${noise_check}
+    ${phases}    Set Variable If    ${noise_check}    3    2
+    ${mirror_bench_timeout}    Evaluate    int($MIRROR_BENCH_WINDOW) + 180
+    ${power_log_timeout}    Evaluate    2 * int($MIRROR_BENCH_WINDOW) + int($phases) * $mirror_bench_timeout + 120
+    ${server_timeout}    Evaluate    $power_log_timeout + 120
+    Set Test Variable    ${MIRROR_BENCH_TIMEOUT}    ${mirror_bench_timeout}
+    Set Test Variable    ${IPERF_SERVER_TIMEOUT}    ${server_timeout}
+    Set Test Variable    ${POWER_LOG_TIMEOUT}    ${power_log_timeout}
 
 Start Required Power Measurement
     [Arguments]    ${id}    ${timeout}=240
@@ -175,112 +252,203 @@ Require BAT0 Discharging
         SKIP    BAT0 status is ${battery_status}; run this test without charger connected.
     END
 
-Run Mirror Bench And Measure Load Window
-    [Arguments]
-    ...    ${mirroring_on_start_timestamp}
-    ...    ${mirroring_on_end_timestamp}
-    ...    ${mirroring_off_start_timestamp}
-    ...    ${mirroring_off_end_timestamp}
-    ...    ${bench_end_timestamp}=${EMPTY}
-    ${safe_test_name}     Replace String    ${TEST NAME}    ${SPACE}    _
-    ${bench_dir}         Set Variable       ${OUTPUT_DIR}/mirror-bench/${safe_test_name}
-    ${marker}            Set Variable       ${bench_dir}/load-start.marker
-    ${process_log}       Set Variable       ${bench_dir}/robot-process.log
-    @{iperf_args}        Create List
-    IF  '${MIRROR_BENCH_IPERF_SERVER}' != '${EMPTY}'
-        Append To List    ${iperf_args}    --iperf-server    ${MIRROR_BENCH_IPERF_SERVER}
+Prepare Network Power Server
+    ${ports}    Create List
+    Set Test Variable    ${NETWORK_POWER_OPEN_PORTS}    ${ports}
+    Set Test Variable    ${IPERF_SERVER_STARTED}    ${False}
+    Set Test Variable    ${IPERF_SERVER_LOCK_ACQUIRED}    ${False}
+    IF  '${LOCAL_IPERF_SERVER}' != '${EMPTY}'
+        Switch to vm    ${NET_VM}
+        ${server}    Run Command    printf '%s' "$SSH_CONNECTION" | cut -d ' ' -f 1
+        Should Not Be Empty    ${server}    Cannot determine Robot runner address.
+        Set Test Variable    ${MIRROR_BENCH_IPERF_SERVER}    ${server}
+        Log    Local network power server requires TCP ports ${NETWORK_POWER_SERVER_PORTS} allowed.    console=True
+        IF  'iperf' in $NETWORK_POWER_PROFILE.split(',')
+            ${probe}    Run Process    iperf3    -c    ${server}    -t    1    -b    1M
+            ...    timeout=10s    on_timeout=kill
+            IF  ${probe.rc} != 0
+                Start Process    iperf3    -s    -B    ${server}    alias=network-power-iperf-server
+                ...    stdout=${NETWORK_POWER_BENCH_DIR}/iperf-server.log    stderr=STDOUT
+                Sleep    1s
+                ${running}    Process.Is Process Running    network-power-iperf-server
+                Should Be True    ${running}    Could not start local iperf3 server on TCP 5201.
+            END
+        END
+    ELSE
+        Connect To Dedicated Iperf Server
+        Skip If Dedicated Iperf Server Is Reserved
+        Acquire Dedicated Iperf Server Lock
+        FOR    ${port}    IN    @{NETWORK_POWER_SERVER_PORTS}
+            Open Dedicated Iperf Server Port    ${port}
+        END
+        IF  'iperf' in $NETWORK_POWER_PROFILE.split(',')
+            Start Dedicated Iperf Server
+        END
+        Set Test Variable    ${MIRROR_BENCH_IPERF_SERVER}    ${TEST_SERVER_IP}
     END
-    Create Directory    ${bench_dir}
-    Run Keyword And Ignore Error    OperatingSystem.Remove File    ${marker}
-    ${previous_log_level}     Set Log Level    NONE
+    Prepare Network Power Load
+    Prepare Network Power Route
+    Start Network Power Server
+
+Prepare Network Power Route
+    Switch to vm    ${NET_VM}
+    ${native}    Convert To Boolean    ${TEST_NATIVE_ETH_INTERFACE}
+    IF  ${native}
+        ${interface}    Get Interface name    native-eth
+        Configure Network Power Native Route    ${MIRROR_BENCH_IPERF_SERVER}    ${interface}
+    END
+    ${server}    Evaluate    shlex.quote($MIRROR_BENCH_IPERF_SERVER)    modules=shlex
+    ${route}    Run Command    ip -j route get ${server}
+    ${interface}    Evaluate    json.loads($route)[0]['dev']    modules=json
+    ${address}    Evaluate    json.loads($route)[0].get('prefsrc') or json.loads($route)[0]['src']    modules=json
+    Set Test Variable    ${NETWORK_POWER_INTERFACE}    ${interface}
+    Set Test Variable    ${NETWORK_POWER_CLIENT_ADDRESS}    ${address}
+    Log    Network load uses ${interface}, source ${address}, server ${MIRROR_BENCH_IPERF_SERVER}.    console=True
+
+Start Network Power Server
+    ${target}    Evaluate    shlex.quote($NETWORK_POWER_CLIENT_ADDRESS)    modules=shlex
+    IF  '${LOCAL_IPERF_SERVER}' != '${EMPTY}'
+        ${route}    Run Process    ip    -j    route    get    ${NETWORK_POWER_CLIENT_ADDRESS}
+        Should Be Equal As Integers    ${route.rc}    0
+        ${route_json}    Set Variable    ${route.stdout}
+        ${directory}    Set Variable    ${NETWORK_POWER_BENCH_DIR}/server
+        Set Test Variable    ${NETWORK_POWER_SERVER_DIRECTORY}    ${directory}
+        OperatingSystem.Remove File    ${directory}/ready
+        ${interface}    Evaluate    json.loads($route_json)[0]['dev']    modules=json
+        ${python}    Evaluate    sys.executable    modules=sys
+        ${server_args}    Create List    ${python}    ${NETWORK_POWER_SERVER_SCRIPT}
+        ...    --bind    ${MIRROR_BENCH_IPERF_SERVER}    --directory    ${directory}
+        ...    --load    ${NETWORK_POWER_PROFILE}    --timeout    ${IPERF_SERVER_TIMEOUT}
+        ...    --interface    ${interface}
+        IF  'short-tls-flows' in $NETWORK_POWER_PROFILE.split(',')
+            ${command}    Evaluate    shlex.join(map(str, $server_args))    modules=shlex
+            ${server_args}    Create List    nix-shell    -p    openssl    --run    ${command}
+        END
+        Start Process    @{server_args}
+        ...    alias=network-power-flow-server
+        ...    stdout=${NETWORK_POWER_BENCH_DIR}/flow-server.log    stderr=STDOUT
+    ELSE
+        Switch Connection    ${IPERF_SERVER_CONNECTION}
+        ${route_json}    Run Command    ip -j route get ${target}
+        ${interface}    Evaluate    shlex.quote(json.loads($route_json)[0]['dev'])    modules=json,shlex
+        ${directory}    Run Command    mktemp -d /tmp/robot-network-power-server.XXXXXX
+        Set Test Variable    ${NETWORK_POWER_SERVER_DIRECTORY}    ${directory}
+        SSHLibrary.Put File    ${NETWORK_POWER_SERVER_SCRIPT}    ${directory}/server.py
+        ${command}    Catenate
+        ...    exec python3 ${directory}/server.py --bind ${MIRROR_BENCH_IPERF_SERVER}
+        ...    --directory ${directory} --load ${NETWORK_POWER_PROFILE} --timeout ${IPERF_SERVER_TIMEOUT}
+        ...    --interface ${interface}
+        ${launch}    Catenate
+        ...    nohup nix-shell -p python3 openssl --run '${command}'
+        ...    > ${directory}/server.log 2>&1 < /dev/null & echo $! > ${directory}/launcher.pid
+        Execute Command    ${launch}
+    END
+    Log    Sampling entire server interface ${interface}: RX/TX includes unrelated traffic.    console=True
+    Wait Until Keyword Succeeds    60s    1s    Check Network Power Flow Server Ready
+
+Check Network Power Flow Server Ready
+    IF  '${LOCAL_IPERF_SERVER}' != '${EMPTY}'
+        ${running}    Process.Is Process Running    network-power-flow-server
+        Should Be True    ${running}    Flow server exited; inspect ${NETWORK_POWER_BENCH_DIR}/flow-server.log
+        OperatingSystem.File Should Exist    ${NETWORK_POWER_SERVER_DIRECTORY}/ready
+    ELSE
+        Switch Connection    ${IPERF_SERVER_CONNECTION}
+        Run Command    test -f ${NETWORK_POWER_SERVER_DIRECTORY}/ready    timeout=5
+    END
+
+Prepare Network Power Load
+    Switch to vm    ${NET_VM}
+    ${state}    Run Command    systemctl is-active ids-mirror    rc_match=skip
+    Should Match Regexp    ${state}    ^(active|inactive)$
+    Set Test Variable    ${NETWORK_POWER_MIRROR_STATE}    ${state}
+    Run Command    command -v ids-mirror-bench
+    Run Command    ids-mirror-bench --help | grep -- --phase-mode
+    ${existing}    Execute Command    pgrep -f '[/]ids-mirror-bench( |$)' || true
+    Should Be Empty    ${existing}    Another mirror benchmark is running on the target.
+    Set Network Power Mirroring    active
+
+Run Network Power Load Phase
+    [Arguments]    ${phase}    ${name}    ${bandwidth}    ${classifier}
+    Switch to vm    ${NET_VM}
+    Run Network Power Benchmark    ${MIRROR_BENCH_SCRIPT}    ${DEVICE_IP_ADDRESS}
+    ...    ${NETWORK_POWER_INTERFACE}    ${MIRROR_BENCH_IPERF_SERVER}    ${NETWORK_POWER_PROFILE}
+    ...    ${MIRROR_BENCH_WINDOW}    ${NETWORK_POWER_FLOW_RATE}    ${bandwidth}    ${classifier}
+    ...    ${phase}    ${NETWORK_POWER_BENCH_DIR}/${name}    ${MIRROR_BENCH_TIMEOUT}
+
+Plot Network Power Results
+    [Arguments]    ${events}
+    ${name}    Set Variable    network_power_${NETWORK_POWER_RECORD_ID}
+    Plot Network Power Measurements    ${LOGGED_PARAMS_DIR}${name}.csv    ${PLOT_DIR}${name}.png
+    ...    ${events}    ${LOGGED_PARAMS_DIR}${NETWORK_POWER_POWER_FILE}    ${NETWORK_POWER_POWER_DIVIDER}
+    ...    ${NETWORK_POWER_BENCH_DIR}/server-traffic.csv
+    Log    <img src="${REL_PLOT_DIR}${name}.png" alt="Power and measured traffic rates" width="1200">    HTML
+
+Restore Network Power Mirroring
+    IF  '${NETWORK_POWER_MIRROR_STATE}' != '${EMPTY}'
+        Set Network Power Mirroring    ${NETWORK_POWER_MIRROR_STATE}
+    END
+
+Set Network Power Mirroring
+    [Arguments]    ${state}
+    Switch to vm    ${NET_VM}
+    ${action}    Set Variable If    '${state}' == 'active'    restart    stop
+    ${previous_log_level}    Set Log Level    NONE
     TRY
-        Start Process
-        ...    ${MIRROR_BENCH_SCRIPT}
-        ...    --ip
-        ...    ${DEVICE_IP_ADDRESS}
-        ...    --window
-        ...    ${MIRROR_BENCH_WINDOW}
-        ...    --iterations
-        ...    ${MIRROR_BENCH_ITERATIONS}
-        ...    --no-host-bench
-        ...    @{iperf_args}
-        ...    --password
-        ...    ${PASSWORD}
-        ...    --out
-        ...    ${bench_dir}
-        ...    alias=mirror-bench
-        ...    stdout=${process_log}
-        ...    stderr=STDOUT
-        ...    env:MIRROR_BENCH_LOAD_MARKER=${marker}
+        Run Command    systemctl ${action} ids-mirror    sudo=True
     FINALLY
         Set Log Level    ${previous_log_level}
     END
-    Wait For Mirror Bench Load Marker    ${marker}    ${process_log}
-    Set timestamp         ${mirroring_on_start_timestamp}
-    Wait                  ${MIRROR_BENCH_WINDOW}
-    Set timestamp         ${mirroring_on_end_timestamp}
-    Set timestamp         ${mirroring_off_start_timestamp}
-    Wait                  ${MIRROR_BENCH_WINDOW}
-    Set timestamp         ${mirroring_off_end_timestamp}
-    ${result}             Wait For Process
-    ...                   mirror-bench
-    ...                   timeout=${MIRROR_BENCH_TIMEOUT}
-    ...                   on_timeout=terminate
-    IF  '${bench_end_timestamp}' != '${EMPTY}'
-        Set timestamp     ${bench_end_timestamp}
-    END
-    Fail If Mirror Bench Failed    ${result.rc}    ${process_log}
 
-Fail If Mirror Bench Failed
-    [Arguments]    ${return_code}    ${process_log}
-    IF  ${return_code} == 0
+Network Power Test Teardown
+    Run Keyword And Continue On Failure    Stop Network Power Benchmark
+    Run Keyword And Continue On Failure    Restore Network Power Mirroring
+    IF  ${NETWORK_POWER_RECORDING_STARTED}
+        IF  '${NETWORK_POWER_SOURCE}' == 'physical'
+            Run Keyword And Continue On Failure    Stop recording power
+        ELSE
+            Run Keyword And Ignore Error    Switch to vm    ${HOST}
+            Run Keyword And Ignore Error    Kill process by name    bat0_power_logger    True    ${False}
+        END
+    END
+    Run Keyword And Continue On Failure    Stop Network Power Server
+    Run Keyword And Ignore Error    Terminate Process    network-power-iperf-server
+    Run Keyword And Continue On Failure    Close Dedicated Iperf Server
+    Run Keyword And Continue On Failure    Restore Network Power Route
+    Close All Connections
+
+Stop Network Power Server
+    IF  '${NETWORK_POWER_SERVER_DIRECTORY}' == '${EMPTY}'
         RETURN
     END
-    ${log_exists}     Run Keyword And Return Status    OperatingSystem.File Should Exist    ${process_log}
-    ${log}            Set Variable If    ${log_exists}    ${EMPTY}    Process log was not created.
-    IF  ${log_exists}
-        ${log}        OperatingSystem.Get File    ${process_log}
-    END
-    ${local_iperf_hint}     Set Variable    ${EMPTY}
     IF  '${LOCAL_IPERF_SERVER}' != '${EMPTY}'
-        ${local_iperf_hint}     Set Variable
-        ...    ${\n}Using local iperf server. Is TCP port 5201 allowed on the Robot runner firewall?
+        Terminate Process    network-power-flow-server
+        Wait For Process    network-power-flow-server    timeout=10s    on_timeout=kill
+        OperatingSystem.Copy File    ${NETWORK_POWER_SERVER_DIRECTORY}/traffic.csv
+        ...    ${NETWORK_POWER_BENCH_DIR}/server-traffic.csv
+    ELSE
+        Switch Connection    ${IPERF_SERVER_CONNECTION}
+        ${command}    Catenate
+        ...    for name in server launcher; do file=${NETWORK_POWER_SERVER_DIRECTORY}/$name.pid;
+        ...    if test -f "$file"; then kill -TERM "$(cat "$file")" 2>/dev/null || true; fi; done
+        Run Command    ${command}
+        Wait Until Keyword Succeeds    10s    1s
+        ...    Run Command    test ! -f ${NETWORK_POWER_SERVER_DIRECTORY}/server.pid    timeout=5
+        SSHLibrary.Get File    ${NETWORK_POWER_SERVER_DIRECTORY}/traffic.csv
+        ...    ${NETWORK_POWER_BENCH_DIR}/server-traffic.csv
+        SSHLibrary.Get File    ${NETWORK_POWER_SERVER_DIRECTORY}/server.log    ${NETWORK_POWER_BENCH_DIR}/flow-server.log
     END
-    FAIL    Mirror benchmark failed with return code ${return_code}.${local_iperf_hint}${\n}${log}
+    Set Test Variable    ${NETWORK_POWER_SERVER_DIRECTORY}    ${EMPTY}
 
-Wait For Mirror Bench Load Marker
-    [Arguments]    ${marker}    ${process_log}
-    FOR    ${index}    IN RANGE    ${MIRROR_BENCH_START_ATTEMPTS}
-        ${marker_exists}     Run Keyword And Return Status    OperatingSystem.File Should Exist    ${marker}
-        IF  ${marker_exists}
-            RETURN
-        END
-        ${is_running}       Process.Is Process Running    mirror-bench
-        IF  not ${is_running}
-            ${log_exists}   Run Keyword And Return Status    OperatingSystem.File Should Exist    ${process_log}
-            ${log}          Set Variable If    ${log_exists}    ${EMPTY}    Process log was not created.
-            IF  ${log_exists}
-                ${log}      OperatingSystem.Get File    ${process_log}
-            END
-            FAIL    Mirror benchmark exited before load marker was created.${\n}${log}
-        END
-        Sleep    ${MIRROR_BENCH_START_INTERVAL}
+Log Clock Offset
+    [Documentation]    Check synchronization of clocks once; otherwise rely on lab NTP synchronization.
+    TRY
+        ${before}    DateTime.Get Current Date    UTC    result_format=epoch
+        ${remote}    Run Command    date +%s.%N    timeout=5
+        ${after}    DateTime.Get Current Date    UTC    result_format=epoch
+        Log Network Power Clock Offset    ${remote}    ${before}    ${after}
+    EXCEPT    AS    ${message}
+        Log    Could not read power recorder clock: ${message}    WARN
     END
-    FAIL    ${marker} was not created before mirror benchmark start timeout.
-
-Prepare Network Power Iperf Server
-    Set Suite Variable    ${IPERF_SERVER_LOCK_ACQUIRED}    ${False}
-    IF  '${LOCAL_IPERF_SERVER}' != '${EMPTY}'
-        Log    Using local Robot runner iperf3 server; TCP 5201 must already be allowed.    console=True
-        Set Suite Variable    ${MIRROR_BENCH_IPERF_SERVER}    ${EMPTY}
-        RETURN
-    END
-    Connect To Dedicated Iperf Server
-    Skip If Dedicated Iperf Server Is Reserved
-    Acquire Dedicated Iperf Server Lock
-    Open Dedicated Iperf Server Port
-    Start Dedicated Iperf Server
-    Set Suite Variable    ${MIRROR_BENCH_IPERF_SERVER}    ${TEST_SERVER_IP}
 
 Skip If Dedicated Iperf Server Is Reserved
     Switch Connection    ${IPERF_SERVER_CONNECTION}
@@ -293,7 +461,7 @@ Skip If Dedicated Iperf Server Is Reserved
 Acquire Dedicated Iperf Server Lock
     Switch Connection    ${IPERF_SERVER_CONNECTION}
     Execute Command      echo 1 > ${IPERF_SERVER_LOCK_FILE}
-    Set Suite Variable   ${IPERF_SERVER_LOCK_ACQUIRED}    ${True}
+    Set Test Variable   ${IPERF_SERVER_LOCK_ACQUIRED}    ${True}
 
 Check Network Power Iperf Server Variables
     IF  '${LOCAL_IPERF_SERVER}' != '${EMPTY}'
@@ -321,17 +489,19 @@ Require Dedicated Iperf Server Variables
 Connect To Dedicated Iperf Server
     ${connection}     Open Connection    ${TEST_SERVER_IP}    prompt=$    timeout=15
     Login            username=${LOGIN_SERVER}    password=${PASSWORD_SERVER}
-    Set Suite Variable    ${IPERF_SERVER_CONNECTION}    ${connection}
+    Set Test Variable    ${IPERF_SERVER_CONNECTION}    ${connection}
 
 Open Dedicated Iperf Server Port
+    [Arguments]    ${port}=5201
     Switch Connection    ${IPERF_SERVER_CONNECTION}
     ${out}    ${err}    ${rc}     Execute Command
-    ...    iptables -I INPUT -p tcp --dport 5201 -j ACCEPT
+    ...    iptables -I INPUT -p tcp --dport ${port} -j ACCEPT
     ...    sudo=True
     ...    sudo_password=${PASSWORD_SERVER}
     ...    return_stderr=True
     ...    return_rc=True
-    Should Be Equal As Integers    ${rc}    0    Failed to open TCP 5201 on iperf server: ${err}
+    Should Be Equal As Integers    ${rc}    0    Failed to open TCP ${port} on network power server: ${err}
+    Append To List    ${NETWORK_POWER_OPEN_PORTS}    ${port}
 
 Start Dedicated Iperf Server
     Switch Connection    ${IPERF_SERVER_CONNECTION}
@@ -341,13 +511,13 @@ Start Dedicated Iperf Server
     ...    return_rc=True
     IF  ${rc} == 0
         Log    Reusing iperf3 server on ${TEST_SERVER_IP}:5201    console=True
-        Set Suite Variable    ${IPERF_SERVER_STARTED}    ${False}
+        Set Test Variable    ${IPERF_SERVER_STARTED}    ${False}
         RETURN
     END
     ${server_command}     Set Variable    timeout ${IPERF_SERVER_TIMEOUT} iperf3 -s
     Execute Command    nohup nix-shell -p iperf3 --run '${server_command}' > /tmp/robot-iperf3-server.log 2>&1 &
     Wait Until Keyword Succeeds    60s    2s    Check Dedicated Iperf Server Running
-    Set Suite Variable    ${IPERF_SERVER_STARTED}    ${True}
+    Set Test Variable    ${IPERF_SERVER_STARTED}    ${True}
 
 Check Dedicated Iperf Server Running
     ${out}    ${err}    ${rc}     Execute Command
@@ -362,7 +532,9 @@ Close Dedicated Iperf Server
     END
     TRY
         Switch Connection    ${IPERF_SERVER_CONNECTION}
-        Close Dedicated Iperf Server Port
+        FOR    ${port}    IN    @{NETWORK_POWER_OPEN_PORTS}
+            Close Dedicated Iperf Server Port    ${port}
+        END
         IF  ${IPERF_SERVER_STARTED}
             Execute Command    pkill -f "[i]perf3.*-[s]"
         END
@@ -374,42 +546,13 @@ Close Dedicated Iperf Server
     END
 
 Close Dedicated Iperf Server Port
+    [Arguments]    ${port}=5201
     ${out}    ${err}    ${rc}     Execute Command
-    ...    iptables -D INPUT -p tcp --dport 5201 -j ACCEPT
+    ...    iptables -D INPUT -p tcp --dport ${port} -j ACCEPT
     ...    sudo=True
     ...    sudo_password=${PASSWORD_SERVER}
     ...    return_stderr=True
     ...    return_rc=True
     IF  ${rc} != 0
-        Log    TCP 5201 cleanup on iperf server skipped or failed: ${err}    console=True
+        Log    TCP ${port} cleanup on network power server skipped or failed: ${err}    console=True
     END
-
-Calculate BAT0 average power over interval
-    [Arguments]    ${start_time}    ${end_time}
-    Save measurement interval
-    ...    bat0_power_logger.csv
-    ...    '${start_time}'
-    ...    '${end_time}'
-    ...    bat0_power_interval.csv
-    ...    ${False}
-    ...    1000
-    ${mean_power}     Mean power    bat0_power_interval.csv
-    RETURN            ${mean_power}
-
-Physical Power Test Teardown
-    Terminate Process    mirror-bench    kill=True
-    Stop recording power
-    Close Dedicated Iperf Server
-    Close All Connections
-
-BAT0 Power Test Teardown
-    Terminate Process    mirror-bench    kill=True
-    TRY
-        Switch to vm    ${HOST}
-        Kill process by name    bat0_power_logger    True    ${False}
-    EXCEPT    AS    ${error}
-        Log    BAT0 logger cleanup failed on ${HOST}: ${error}    console=True
-        Log    BAT0 logger will anyway terminate soon due to internal timeout    console=True
-    END
-    Close Dedicated Iperf Server
-    Close All Connections

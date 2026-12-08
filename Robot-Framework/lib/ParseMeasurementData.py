@@ -32,7 +32,10 @@ class ParseMeasurementData:
 
     def extract_time_interval(self, csv_file, start_time, end_time, output_filename, check_freq, divider=1):
         data = pd.read_csv(self.csv_dir + csv_file, header=0)
-        interval = data.query("{} < time < {}".format(start_time, end_time))
+        timestamps = data['time'].map(pd.Timestamp)
+        start = pd.Timestamp(str(start_time).strip("'\""))
+        end = pd.Timestamp(str(end_time).strip("'\""))
+        interval = data.loc[(start < timestamps) & (timestamps < end)]
         if divider != 1:
             for i in range(0, len(interval.index)):
                 interval.iloc[i, -1] = interval.iloc[i, -1] / divider
