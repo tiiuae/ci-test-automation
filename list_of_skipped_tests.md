@@ -4,6 +4,7 @@
 
 | DATE SET   | TEST CASE                              | TICKET / Additional Data                                                | Error Log Context      |
 | ---------- | -------------------------------------- | ----------------------------------------------------------------------- | ---------------------- |
+| 08.12.2026 | Check QSPI version                     | https://github.com/tiiuae/ghaf/pull/2422                                |                        |
 | 04.12.2026 | Closing Window Header Follows Focus    | SSRCSP-9281                                                             |                        |
 | 02.12.2026 | Log in after reboot (storeDisk)        | SSRCSP-9328                                                             | StoreDisk login        |
 | 02.12.2026 | Reboot from power menu (Darter)        | Skip if SwitchBot retry delay alone explains exceeding the reboot limit | SwitchBot retry delay  |
