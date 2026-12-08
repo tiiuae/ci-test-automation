@@ -27,8 +27,18 @@
 Result collection status: {{ metadata.status }}.
 {% endif %}
 {{ link(job.get('url', ''), 'HW build') }}</p>
-{% if metadata.get('reason') %}
+{% set failure = stage_failure_details(run) %}
+{% if failure.not_started %}<p>Tests were not started.</p>{% endif %}
+{% for error in failure.errors %}
+{% set status_text = {'failure': 'failed', 'aborted': 'aborted', 'unstable': 'unstable'}[error.status] %}
+<p><strong>{{ error.stage }} {{ status_text }}.</strong></p>
+<pre class="error-message">{{ error.message|redact }}</pre>
+{% endfor %}
+{% if not failure.errors and metadata.get('reason') %}
 <pre class="error-message">Recorded job error/reason: {{ metadata.reason|string|redact }}</pre>
+{% endif %}
+{% if metadata.get('stage_results_error') %}
+<p class="meta">Stage diagnostics incomplete: {{ metadata.stage_results_error|string|redact }}</p>
 {% endif %}
 {% for observation in run.get('diagnostics', []) %}
 {% set label = 'Recorded job error' %}
@@ -38,7 +48,7 @@ Result collection status: {{ metadata.status }}.
 {% endif %}
 <p>{{ link(observation.url, label) }}</p><pre class="error-message">{{ observation.text }}</pre>
 {% endfor %}
-{% if not metadata.get('reason') and not run.get('diagnostics') %}
+{% if not failure.errors and not metadata.get('reason') and not run.get('diagnostics') %}
 <p class="meta">The job failure reason is not available in the collected evidence.</p>
 {% endif %}
 {% if run.get('diagnostic_notes') %}

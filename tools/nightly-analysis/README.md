@@ -98,6 +98,12 @@ or unreadable data is listed in the reports and `analysis.json` under
 for failures before Robot starts. Images, video and HTML logs link to published
 artifacts; save additional copies when retention is needed.
 
+For HW runs without Robot test results, both reports show published stage errors
+in full, with the stage name and HW build link, falling back to the recorded
+`reason` for older artifacts. A confirmed preparation failure (for example Flash
+or Initialize) is labelled `Tests were not started`; missing XML alone does not
+establish that. Incomplete stage diagnostics are shown explicitly.
+
 Exit codes:
 
 - `0`: the operation completed, including reports with failed tests or collection gaps.

@@ -19,7 +19,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from hw_diagnostics import DIAGNOSTIC_LIMIT, collect_hw_diagnostics
+from hw_diagnostics import DIAGNOSTIC_LIMIT, collect_hw_diagnostics, stage_failure_details
 from report_output import print_text, redact, redact_data, write_json
 from robot_evidence import PARSER_VERSION, extraction_fingerprint, file_hash, parse_robot
 from html_report import render
@@ -302,7 +302,8 @@ def collect(source):
                         run["gaps"].append(
                             f"Cannot parse {xml_url}: {type(error).__name__}: {error}"
                         )
-                if not xmls and entry.get("status") != "SKIPPED":
+                tests_not_started = stage_failure_details(run)["not_started"]
+                if not xmls and entry.get("status") != "SKIPPED" and not tests_not_started:
                     run["gaps"].append(
                         "No Robot output.xml found; test outcome is not known from artifacts."
                     )
@@ -352,7 +353,7 @@ def collect(source):
                                     run["gaps"].append(note)
                         test.pop("analysis", None)
                         test["debug_findings"] = debug_findings(test)
-                if entry.get("status") != "SKIPPED" and not any(
+                if entry.get("status") != "SKIPPED" and not tests_not_started and not any(
                     phase["tests"] for phase in run["phases"]
                 ):
                     run["gaps"].append(
