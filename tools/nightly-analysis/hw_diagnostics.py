@@ -15,6 +15,34 @@ from report_output import redact
 DIAGNOSTIC_LIMIT = 64 * 1024 * 1024
 
 
+def stage_failure_details(run):
+    """Use recorded stage errors, retaining distinct errors and suppressing parent duplicates."""
+    metadata = run["metadata"]
+    stages = metadata.get("stages", [])
+    errors, seen = [], set()
+    for stage in reversed(stages):
+        if stage.get("status") not in ("failure", "aborted", "unstable"):
+            continue
+        for error in reversed(stage.get("errors", [])):
+            message = error.get("message", "").strip()
+            key = error.get("node_id") or (stage.get("id"), message)
+            if not message or key in seen:
+                continue
+            seen.add(key)
+            errors.append({"stage": stage["name"], "status": stage["status"], "message": message})
+    errors.reverse()
+    preparation = {"Initialize", "Resolve target", "Checkout", "Setup", "Verify provenance", "Image download", "Flash"}
+    robot_evidence = (
+        run["phases"] or any(item["name"].endswith("output.xml") for item in run.get("evidence", []))
+        or any(error.get("output_xml") for stage in stages for error in stage.get("errors", []))
+    )
+    not_started = (
+        not robot_evidence and not metadata.get("stage_results_error")
+        and any(error["stage"] in preparation for error in errors)
+    )
+    return {"errors": errors, "not_started": not_started}
+
+
 def console_lines(stream):
     """Retain at most 4096 characters while consuming each physical line."""
     while chunk := stream.readline(4096):
@@ -107,5 +135,5 @@ def collect_hw_diagnostics(source, run):
             notes.append("Console excerpts may include handled errors; they do not establish the underlying cause")
         if truncated:
             notes.append("Console error excerpts are limited to eight records; inspect the full console")
-    if not run["diagnostics"] and not run["metadata"].get("reason"):
+    if not run["diagnostics"] and not run["metadata"].get("reason") and not stage_failure_details(run)["errors"]:
         notes.append("No explicit job error was found in the available evidence")

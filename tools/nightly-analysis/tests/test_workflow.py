@@ -239,6 +239,114 @@ class ArtifactWorkflowTests(unittest.TestCase):
             self.assertNotIn('PASSWORD=hidden', html)
         self.assertFalse(any('/job/' in url for url in self.requests))
 
+    def test_pre_robot_stage_errors_in_both_reports_and_offline_render(self):
+        self.files.pop(self.phase_url + 'output.xml')
+        self.files.pop(self.phase_url + 'log.html')
+        for stage_name in ('Flash', 'Initialize', 'Image download'):
+            with self.subTest(stage=stage_name):
+                # Each run gets a fresh cache of the published metadata.
+                self.output = self.root / stage_name.replace(' ', '-')
+                data = json.loads(self.files[self.target + 'test-results.json'])
+                entry = data['tests'][0]
+                message = 'Target <disk> unavailable\nDevice check failed: https://h/?token=hidden'
+                entry.update(reason=stage_name + ': ' + message, stages=[
+                    {'id': '1', 'name': 'Run on test agent', 'status': 'failure',
+                     'errors': [{'node_id': '31', 'message': message}]},
+                    {'id': '2', 'parent_id': '1', 'name': stage_name, 'status': 'failure',
+                     'errors': [{'node_id': '31', 'message': message}]},
+                    {'id': '3', 'parent_id': '1', 'name': 'Regression test', 'status': 'skipped'},
+                ])
+                self.files[self.target + 'test-results.json'] = json.dumps(data).encode()
+                self.assertEqual(self.cli('--url', self.url, '--without-ai'), 0)
+                self.assertEqual(self.report()['counts'], {})
+                self.assertEqual(self.report()['collection_gaps'], [])
+                for name in ('report.html', 'summary.html'):
+                    html = (self.output / name).read_text()
+                    self.assertIn(stage_name + ' failed.', html)
+                    self.assertIn('Tests were not started.', html)
+                    self.assertIn('Target &lt;disk&gt; unavailable\nDevice check failed:', html)
+                    self.assertIn('https://ci.example/job/ghaf-hw-test/42/', html)
+                    self.assertEqual(html.count('Target &lt;disk&gt; unavailable'), 1)
+                    self.assertNotIn('token=hidden', html)
+                    self.assertNotIn('Run on test agent failed.', html)
+                self.requests.clear()
+                self.assertEqual(self.cli('--render-only', '--without-ai'), 0)
+                self.assertEqual(self.requests, [])
+                self.assertIn('Tests were not started.', (self.output / 'summary.html').read_text())
+
+    def test_missing_robot_artifacts_do_not_prove_tests_were_not_started(self):
+        self.files.pop(self.phase_url + 'output.xml')
+        self.files.pop(self.phase_url + 'log.html')
+        data = json.loads(self.files[self.target + 'test-results.json'])
+        data['tests'][0]['stages'] = [{
+            'id': '1', 'name': 'Regression test', 'status': 'failure',
+            'errors': [{'node_id': '31', 'message': 'Robot failed', 'output_xml': 'regression/output.xml'}],
+        }]
+        self.files[self.target + 'test-results.json'] = json.dumps(data).encode()
+        self.assertEqual(self.cli('--url', self.url), 0)
+        for name in ('report.html', 'summary.html'):
+            html = (self.output / name).read_text()
+            self.assertIn('Regression test failed.', html)
+            self.assertIn('Robot failed', html)
+            self.assertNotIn('No explicit job error was found', html)
+            self.assertNotIn('Tests were not started.', html)
+
+    def test_incomplete_stage_diagnostics_and_legacy_reason_fallback(self):
+        self.files.pop(self.phase_url + 'output.xml')
+        self.files.pop(self.phase_url + 'log.html')
+        data = json.loads(self.files[self.target + 'test-results.json'])
+        data['tests'][0].update(
+            reason='Flash: USB disk unavailable',
+            stage_results_error='Unable to collect complete hardware job stage results',
+        )
+        self.files[self.target + 'test-results.json'] = json.dumps(data).encode()
+        self.assertEqual(self.cli('--url', self.url), 0)
+        for name in ('report.html', 'summary.html'):
+            html = (self.output / name).read_text()
+            self.assertIn('Flash: USB disk unavailable', html)
+            self.assertIn('Stage diagnostics incomplete:', html)
+            self.assertNotIn('Tests were not started.', html)
+
+    def test_multiple_stage_errors_preserve_messages_and_incomplete_diagnostics(self):
+        self.files.pop(self.phase_url + 'output.xml')
+        self.files.pop(self.phase_url + 'log.html')
+        data = json.loads(self.files[self.target + 'test-results.json'])
+        data['tests'][0].update(
+            stages=[
+                {'id': '1', 'name': 'Flash', 'status': 'failure', 'errors': [
+                    {'node_id': '31', 'message': 'Disk connect failed'},
+                    {'node_id': '32', 'message': 'Disk release failed'},
+                ]},
+                {'id': '2', 'name': 'Cleanup', 'status': 'aborted', 'errors': [
+                    {'node_id': '33', 'message': 'Cleanup interrupted'},
+                ]},
+            ],
+            stage_results_error='Unable to collect complete hardware job stage results',
+        )
+        self.files[self.target + 'test-results.json'] = json.dumps(data).encode()
+        self.assertEqual(self.cli('--url', self.url), 0)
+        for name in ('report.html', 'summary.html'):
+            html = (self.output / name).read_text()
+            self.assertIn('Cleanup aborted.', html)
+            self.assertIn('Cleanup interrupted', html)
+            self.assertLess(html.index('Disk connect failed'), html.index('Disk release failed'))
+            self.assertIn('Stage diagnostics incomplete:', html)
+            self.assertNotIn('Tests were not started.', html)
+
+    def test_stage_errors_do_not_duplicate_existing_robot_test_failures(self):
+        data = json.loads(self.files[self.target + 'test-results.json'])
+        data['tests'][0]['stages'] = [{
+            'id': '1', 'name': 'Regression test', 'status': 'failure',
+            'errors': [{'node_id': '31', 'message': 'Stage summary of Robot failure'}],
+        }]
+        self.files[self.target + 'test-results.json'] = json.dumps(data).encode()
+        self.assertEqual(self.cli('--url', self.url), 0)
+        for name in ('report.html', 'summary.html'):
+            html = (self.output / name).read_text()
+            self.assertIn('Original failure &lt;unsafe&gt;', html)
+            self.assertNotIn('Stage summary of Robot failure', html)
+            self.assertNotIn('Tests were not started.', html)
+
     def test_shared_journal_above_eight_mib_is_collected(self):
         suite = TestSuite('Journal evidence')
         suite.tests.create('Failure').body.create_keyword('Fail', args=['Original failure'])

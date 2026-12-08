@@ -17,6 +17,7 @@ from markupsafe import Markup
 
 from report_output import redact, redact_data, write_html, write_json
 from factual_report import collection_notices, evidence_linker, recorded_outcome, refresh_facts
+from hw_diagnostics import stage_failure_details
 from robot_evidence import short_error
 from ai_investigation import attach_investigation, suite_blocked_tests
 
@@ -420,6 +421,7 @@ def render(report, output, link=link, without_ai=False):
         provenance=lambda item: json.dumps({"sha256": item["sha256"], **item["provenance"]}, indent=2),
     )
     environment.globals["recorded_outcome"] = recorded_outcome
+    environment.globals["stage_failure_details"] = stage_failure_details
     for filename in ("report.html", "summary.html"):
         write_html(output / filename, environment.get_template(filename), context)
     write_json(output / "analysis.json", report)
