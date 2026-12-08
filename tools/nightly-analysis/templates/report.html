@@ -1,7 +1,8 @@
 {# SPDX-FileCopyrightText: 2026 TII (SSRC) and the Ghaf contributors
    SPDX-License-Identifier: Apache-2.0 #}
 {% extends 'base.html' %}
-{% from 'macros.html' import notice, hardware_outcome, assessment, failure_errors, test_host, shared_symptoms with context %}
+{% from 'macros.html' import notice, hardware_outcome, assessment, failure_errors,
+   test_host, shared_symptoms, robot_diagnostics with context %}
 {% block content %}
 <h1>HW nightly · {{ date }}</h1>
 {% if report.get('upstream') %}<p class="meta">Nightly build #{{ report.upstream.build }}</p>{% endif %}
@@ -17,6 +18,7 @@
 Re-investigate the current evidence; recorded facts are shown below.</p>
 {% endif %}
 {{ shared_symptoms(detailed=True) }}
+{{ robot_diagnostics(detailed=True) }}
 {% for target in missing %}
 <section><h2>{{ target.name.removeprefix('packages.') }}</h2><p>{{ target.not_run_reason }}</p>
 <p>{{ link(target.url, 'Artifacts') }}</p></section>
@@ -34,10 +36,22 @@ Re-investigate the current evidence; recorded facts are shown below.</p>
 {% for group in configuration.failure_groups %}
 {% set shared_ai = group.tests|length > 1 %}
 {% if shared_ai %}
-<h3>Shared failure · {{ group.tests|length }} tests</h3>
+<h3>{{ 'Shared failure' if group.ai else 'Repeated error' }} · {{ group.tests|length }} tests</h3>
+{% if group.ai and group.ai.get('primary_error') %}
+{% if group.primary_tests %}
+<p><strong>Failed tests:</strong><br>
+{% for test in group.primary_tests %}{{ link(test.url, test.name) }}<br>{% endfor %}</p>
+{% endif %}
+<p><strong>Primary failure:</strong> <code class="error-message">{{ group.ai.primary_error }}</code></p>
+{% else %}
 <p>{{ failure_errors(group.tests, show_tests=True) }}</p>
-{{ assessment(group.ai) }}
+{% endif %}
+{% if group.ai %}{{ assessment(group.ai) }}{% endif %}
 <details><summary>Individual test errors and evidence</summary>
+{% if group.ai and group.ai.get('primary_error') %}
+<p class="meta">Affected tests and secondary failures are listed below.
+Full original messages remain in each test's details.</p>
+{% endif %}
 {% endif %}
 {% for test in group.tests %}{% include 'failure.html' %}{% endfor %}
 {% if shared_ai %}</details>{% endif %}
@@ -77,9 +91,12 @@ Re-investigate the current evidence; recorded facts are shown below.</p>
 {% endfor %}
 {% endif %}
 {% for phase in run.phases %}
-{% for error in phase.execution_errors %}
+{% for error in phase.execution_errors if error.level == 'WARN' %}
 <p>Robot execution diagnostic: {{ link(phase.xml_url, error.level) }}</p><pre>{{ error.message }}</pre>
 {% endfor %}
+{% endfor %}
+{% for group in configuration.execution_error_groups %}
+<p>See <a href="#{{ group.id }}">Robot {{ group.level }} · execution diagnostic</a>.</p>
 {% endfor %}
 </section>
 {% endfor %}

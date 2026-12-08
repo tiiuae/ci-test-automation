@@ -51,6 +51,9 @@ symptoms and list affected configurations with their setups. Generated
 timestamps in file paths are ignored for matching; original errors are retained.
 Matching text does not establish one cause or prove that every scheduled target
 was affected.
+Mark a directly reviewed case as `failure_role: secondary` only when its evidence
+establishes that it is a consequence of an earlier failure. Leave independently
+failing cases primary so their names and Robot log links stay visible in the summary.
 For matching symptoms with varying paths, timestamps or other incidental
 details, supply the same concise `primary_error` after inspecting each case. This
 also joins verified cascades across targets, even when the affected test sets differ.

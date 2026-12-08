@@ -58,26 +58,38 @@ initial cached Robot configuration; absent, conflicting or unrecognized hosts
 produce `(setup unknown)`. Host provenance is shown in the full report.
 The nightly name, build variant and artifact server do not determine the setup.
 
-Matching test names and errors across HW jobs appear once under “Failures across
-targets”, with affected configurations and links to individual evidence. These
-are shared symptoms; a common cause still needs investigation. Generated timestamps
-in file paths are normalized for grouping; other error details must match, or use
-the same investigator-supplied `primary_error`.
-Original messages remain in the individual evidence. Identical AI
-assessments within a configuration are also grouped. Validated `primary_error`
-and `related_test_urls` let findings describe a verified cascade once, retaining
-all raw errors and evidence in the detailed report.
-The summary omits configuration sections whose failures are fully covered by a
-shared group. Configurations with other errors or collection gaps remain visible.
-For each cross-target group, the summary shows the first test's unchanged error
-as an example, labels its configuration and links similar failures on the other
-configurations. The full report retains every test's original error and evidence.
-If only some grouped tests were investigated, the remaining tests are marked as
-unreviewed and the AI assessment applies only to the reviewed tests.
+Within a configuration, reports group identical recorded setup/body errors or
+identical AI assessments. Across HW jobs, matching test names, original messages
+and setup/body errors appear under “Failures across targets”. Generated timestamps
+in file paths are normalized for matching; other error details remain significant.
+Matching errors identify shared symptoms, not a confirmed common cause.
 
-Single-test error excerpts use recorded failing keywords from the test setup/body
-when available, falling back to the original message. Later test teardown errors
-remain in the full original error and failure locations.
+AI findings can use `primary_error` to group an investigated incident and
+`related_test_urls` to include tests blocked by related suite fixtures.
+`failure_role` distinguishes primary cases from reviewed secondary failures;
+its default is `primary`. The summary retains primary test names and Robot log
+links and shows secondary failure counts. The full report retains every test's
+original messages and evidence.
+
+With `--without-ai`, reports ignore saved assessments and failure roles. Recorded
+errors and Robot execution diagnostics are still grouped. Suite-dependent failures
+use recorded Robot fixture relationships. Saved findings remain unchanged.
+
+Repeated Robot execution errors are grouped by level and message, with occurrence
+counts and affected configurations. Zephyr listener messages ignore agent paths
+and result API identifiers when matching. The full report retains each original
+message and its XML link.
+
+The short report contains static text and links. Error excerpts show recorded
+setup/body failures when available and fall back to the original message otherwise.
+Later teardown errors remain in the full report's individual test evidence.
+
+For shared symptoms across targets, the summary shows a primary test's error
+excerpt and links the affected configurations. If only some tests have AI findings,
+those findings apply only to the reviewed tests; other tests are marked unreviewed.
+Configurations fully covered by grouped failures or diagnostics have no separate
+summary section unless they also have other failures, collection gaps or an
+incomplete HW outcome.
 
 Results preserve Robot's recorded statuses and retry attempts. The execution
 trace is bounded; inspect the linked original logs for complete context. Missing

@@ -113,6 +113,63 @@ class AIInvestigationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "primary_error must be nonempty"):
             import_investigation(self.draft, self.report, self.output)
 
+    def test_failure_roles_are_explicit_and_validated(self):
+        item = self.document["cases"][0]
+        item.update(primary_error="Earlier availability failure", failure_role="secondary")
+        self.draft.write_text(json.dumps(self.document))
+        import_investigation(self.draft, self.report, self.output)
+        saved = json.loads((self.output / "ai-investigation.json").read_text())
+        self.assertEqual(saved["cases"][0]["failure_role"], "secondary")
+        item["failure_role"] = "inferred"
+        self.draft.write_text(json.dumps(self.document))
+        with self.assertRaisesRegex(ValueError, "failure_role must be primary or secondary"):
+            import_investigation(self.draft, self.report, self.output)
+        item["failure_role"] = "secondary"
+        item.pop("primary_error")
+        self.draft.write_text(json.dumps(self.document))
+        with self.assertRaisesRegex(ValueError, "primary_error must be nonempty"):
+            import_investigation(self.draft, self.report, self.output)
+
+    def test_failure_roles_and_robot_diagnostics_survive_switching_ai_modes(self):
+        phase = self.report["targets"][0]["runs"][0]["phases"][0]
+        phase["execution_errors"] = [{"level": "ERROR", "message": "Listener connection failed"}] * 2
+        template = self.document["cases"][0]
+        self.document["cases"] = [
+            dict(deepcopy(template), case_id=cid, primary_error="Verified initiating failure",
+                 failure_role="primary" if index == 0 else "secondary",
+                 evidence=[{"url": test["url"], "observation": "Reviewed failure evidence"}])
+            for index, (cid, _, _, _, test) in enumerate(cases(self.report))
+        ]
+        self.document["input_digest"] = input_digest(self.report)
+        self.draft.write_text(json.dumps(self.document))
+        import_investigation(self.draft, self.report, self.output)
+        accepted = (self.output / "ai-investigation.json").read_bytes()
+        for without_ai in (False, True, False):
+            with self.subTest(without_ai=without_ai):
+                render(self.report, self.output, without_ai=without_ai)
+                summary = (self.output / "summary.html").read_text()
+                self.assertNotIn("<details", summary)
+                self.assertNotIn("<summary", summary)
+                for name in ("summary.html", "report.html"):
+                    content = (self.output / name).read_text()
+                    self.assertIn("Robot ERROR · 2 occurrences", content)
+                    self.assertIn("Listener connection failed", content)
+                    has_assessment = "AI assessment:" in content or "AI assessment ·" in content
+                    self.assertEqual(has_assessment, not without_ai)
+                    self.assertEqual("Verified initiating failure" in content, not without_ai)
+                self.assertEqual("Secondary failures: 1 test." in summary, not without_ai)
+                self.assertIn('>First failure</a>', summary)
+                self.assertEqual('>Second failure</a>' in summary, without_ai)
+                self.assertIn('>Second failure</a>', (self.output / "report.html").read_text())
+                stored = json.loads((self.output / "analysis.json").read_text())
+                self.assertEqual(stored["counts"], {"FAIL": 2, "PASS": 1})
+                self.assertEqual("ai_investigation" in stored, not without_ai)
+                if without_ai:
+                    self.assertTrue(all("ai_assessment" not in test for test in phase["tests"]))
+                else:
+                    self.assertEqual(stored["ai_investigation"]["coverage"], "complete")
+                self.assertEqual((self.output / "ai-investigation.json").read_bytes(), accepted)
+
     def test_related_tests_reject_shared_xml_url_without_losing_primary_assessment(self):
         phase = self.report["targets"][0]["runs"][0]["phases"][0]
         primary, blocked = phase["tests"][:2]

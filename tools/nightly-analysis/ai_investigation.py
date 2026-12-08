@@ -212,6 +212,11 @@ def validate(document, report, evidence_root=None):
             required_text(item, field)
         if "primary_error" in item:
             required_text(item, "primary_error")
+        if "failure_role" in item:
+            if item["failure_role"] not in ("primary", "secondary"):
+                raise ValueError("failure_role must be primary or secondary")
+            if item["failure_role"] == "secondary":
+                required_text(item, "primary_error")
         if "related_test_urls" in item:
             required_text(item, "primary_error")
             related = item["related_test_urls"]
