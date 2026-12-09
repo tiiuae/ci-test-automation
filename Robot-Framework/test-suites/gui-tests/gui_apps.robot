@@ -136,6 +136,18 @@ Record screen with keyboard shortcut
     Verify Video Is Visible In COSMIC Files    ${recorded_video}
     [Teardown]        Screen Recording Test Teardown
 
+Record screen from app menu
+    [Documentation]    Start recording from App Menu, stop with Ctrl+Shift+Alt+R, and verify the saved video in Videos
+    [Tags]             SP-T541
+    [Setup]            Screen Recording Test Setup
+    ${videos_before}    Get Videos Folder Recording List
+    Start Screen Recording From App Menu
+    ${recorded_video}   Wait Until Keyword Succeeds    10x    1s    Get New Saved Screen Recording    ${videos_before}
+    Stop Screen Recording With Shortcut
+    Open Folder In COSMIC Files    ${videos_dir}    Videos
+    Verify Video Is Visible In COSMIC Files    ${recorded_video}
+    [Teardown]    Screen Recording Test Teardown
+
 Use Unsafe shares to move image via COSMIC Files GUI
     [Documentation]    Save an image from ${Google Chrome}[display_name] to the Unsafe chrome-vm share,
     ...                then copy it to the Unsafe business-vm share using ${COSMIC Files}[display_name].
@@ -263,6 +275,11 @@ Screen Recording Test Setup
     # Stale screen-capture files could be accepted by fuzzy text recognition instead of the file created by this test.
     Run Command         find ${videos_dir} -maxdepth 1 -type f -name 'ghaf-screen-capture_*.mkv' -delete
 
+Start Screen Recording From App Menu
+    Start app via GUI    ${Record Screen}
+    Select a display to record
+    Wait Until Keyword Succeeds    20x    0.5s    Run Command    flock -n "$XDG_RUNTIME_DIR/ghaf-screen-record.lock" true
+
 Start Screen Recording With Shortcut
     Press Key(s)    LEFTCTRL+LEFTSHIFT+LEFTALT+R
     Select a display to record
@@ -300,7 +317,7 @@ Verify Video Is Visible In COSMIC Files
 
 Screen Recording Test Teardown
     Kill process by name    ${GPU Screen Recorder}[recording_process_name]    sudo=False    require_exists=False
-    Kill App in VM     ${COSMIC Files}
+    Kill App in VM     ${COSMIC Files}    require_exists=False
     Run Keyword If    '${recorded_video}' != '${EMPTY}' and '${TEST_STATUS}' != 'PASS'    Save Recorded Shortcut Video    ${recorded_video}
     Run Keyword If    '${recorded_video}' != '${EMPTY}'    Remove file    ${recorded_video}
 
