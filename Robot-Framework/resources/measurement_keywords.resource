@@ -15,7 +15,6 @@ Resource            ../resources/ssh_keywords.resource
 
 *** Variables ***
 ${SSH_MEASUREMENT}        ${EMPTY}
-${RPI_IP_ADDRESS}         ${EMPTY}
 ${DATA_PROCESS_ERROR}     ${False}
 
 
