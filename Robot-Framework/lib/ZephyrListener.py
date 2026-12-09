@@ -322,6 +322,8 @@ class ZephyrListener:
             suite = suite.parent
         if result.has_setup and result.setup.status == 'FAIL':
             self.record_nightly_failure(result.setup, execution_id)
+            if result.has_teardown and result.teardown.status == 'FAIL':
+                self.record_nightly_failure(result.teardown, execution_id)
         else:
             self.record_nightly_failure(result, execution_id)
 
