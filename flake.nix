@@ -2,7 +2,7 @@
   description = "A flake for for running Robot Framework tests";
 
   inputs = {
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11";
     flake-utils.url = "github:numtide/flake-utils";
     git-hooks = {
       url = "github:cachix/git-hooks.nix";
@@ -28,6 +28,9 @@
       let
         pkgs = nixpkgs.legacyPackages.${system};
         callPythonPackage = pkgs.python3Packages.callPackage;
+        robotframework-tidy = pkgs.robotframework-tidy.overridePythonAttrs (_: {
+          doCheck = false;
+        });
         pre-commit-check = git-hooks.lib.${system}.run {
           src = ./.;
           hooks = {
@@ -35,7 +38,7 @@
               enable = true;
               name = "Robotidy";
               entry = "${./githooks/check-robotidy.sh}";
-              extraPackages = [ pkgs.robotframework-tidy ];
+              extraPackages = [ robotframework-tidy ];
               files = "\\.(robot|resource)$";
               pass_filenames = true;
             };
@@ -46,11 +49,6 @@
         checks.pre-commit = pre-commit-check;
 
         packages = rec {
-          pkcs7 = callPythonPackage ./pkgs/pkcs7 { }; # Requirement of PyP100
-          PyP100 = callPythonPackage ./pkgs/PyP100 { inherit pkcs7; };
-          plugp100 = callPythonPackage ./pkgs/plugp100 { };
-
-          robotframework-jsonlibrary = callPythonPackage ./pkgs/robotframework-jsonlibrary { };
           robotframework-retryfailed = callPythonPackage ./pkgs/robotframework-retryfailed { };
           robotframework-seriallibrary = callPythonPackage ./pkgs/robotframework-seriallibrary { };
           robotframework-advancedlogging = callPythonPackage ./pkgs/robotframework-advancedlogging { };
@@ -59,10 +57,7 @@
           KMTronic = pkgs.callPackage ./KMTronic { };
           ghaf-robot = pkgs.callPackage ./pkgs/ghaf-robot {
             inherit
-              PyP100
-              plugp100
               robotframework-advancedlogging
-              robotframework-jsonlibrary
               robotframework-retryfailed
               robotframework-seriallibrary
               robotframework-debuglibrary
@@ -82,16 +77,15 @@
             ffmpeg
             iperf
             sshpass
-            robotframework-tidy
 
             (python3.withPackages (
               ps:
               (with ps; [
                 robotframework
+                requests
                 jinja2
                 robotframework-sshlibrary
                 pyserial
-                python-kasa
                 pytz
                 pandas
                 pyscreeze
@@ -103,17 +97,14 @@
                 rapidfuzz
               ])
               ++ (with self.packages.${system}; [
-                robotframework-jsonlibrary
                 robotframework-retryfailed
                 robotframework-seriallibrary
                 robotframework-advancedlogging
                 robotframework-debuglibrary
-                PyP100
-                plugp100
                 KMTronic
               ])
             ))
-          ]) ++ pre-commit-check.enabledPackages;
+          ]) ++ [ robotframework-tidy ] ++ pre-commit-check.enabledPackages;
 
           shellHook = pre-commit-check.shellHook + ''
             export PYTHONPATH="${./Robot-Framework}''${PYTHONPATH:+:$PYTHONPATH}"

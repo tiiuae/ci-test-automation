@@ -8,7 +8,6 @@ Documentation       Network performance tests
 
 Library             ../../lib/output_parser.py
 Library             Collections
-Library             JSONLibrary
 Library             Process
 Resource            ../../resources/common_keywords.resource
 Resource            ../../resources/performance_data_processing.resource

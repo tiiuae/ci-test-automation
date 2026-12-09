@@ -6,9 +6,9 @@ from robotidy.transformers import Transformer
 
 TAG_PRIORITY = [
     "pre-merge", "bat", "regression",  # Test set tags from smallest to biggest
-    "functional", "gui", "performance", "security", "suspension", "update",  # Test suite tags
+    "boot-health", "functional", "gui", "performance", "security", "suspension", "update",  # Test suite tags
     "lenovo-x1", "darter-pro", "dell-7330", "orin-agx", "orin-agx-64", "orin-nx",  # Device tags
-    "installer-only", "excl-installer", "storeDisk-only", "excl-storeDisk", "secboot-only", "excl-secboot",  # Image type tags
+    "installer-only", "excl-installer", "storedisk-only", "excl-storedisk", "secboot-only", "excl-secboot",  # Image type tags
     "lab-only", "fmo",  # Other important tags
 ]
 

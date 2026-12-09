@@ -3,7 +3,6 @@
 
 
 *** Settings ***
-Library             ../lib/PlugLibrary/PlugLibrary.py  ${PLUG_TYPE}
 Library             ../lib/SwitchbotLibrary.py  ${SWITCH_TOKEN}  ${SWITCH_SECRET}
 Resource            ../resources/common_keywords.resource
 Resource            ../resources/serial_keywords.resource
@@ -21,27 +20,19 @@ Reboot Orin
     Turn On Power
 
 Turn On Power
-    [Documentation]   If relay number is given, turn it on
-    ...               If relay number is NONE, check smart plug IP, if given, turn it on
-    ...               If none of these is given, fail
+    [Documentation]   Turn on power using the configured relay
     IF    "${RELAY_NUMBER}" != "NONE"
         Turn Relay On     ${RELAY_NUMBER}
-    ELSE IF    "${SOCKET_IP_ADDRESS}" != "NONE"
-        Turn Plug On
     ELSE
-        FAIL    There is no way to turn on device, relay number: ${RELAY_NUMBER}, smart plug ip: ${SOCKET_IP_ADDRESS}
+        FAIL    No relay is configured; smart plug support has been removed
     END
 
 Turn Off Power
-    [Documentation]   If relay number is given, turn it off
-    ...               If relay number is NONE, check smart plug IP, if given, turn it off
-    ...               If none of these is given, fail
+    [Documentation]   Turn off power using the configured relay
     IF    "${RELAY_NUMBER}" != "NONE"
         Turn Relay Off     ${RELAY_NUMBER}
-    ELSE IF    "${SOCKET_IP_ADDRESS}" != "NONE"
-        Turn Plug Off
     ELSE
-        FAIL    There is no way to turn on device, relay number: ${RELAY_NUMBER}, smart plug ip: ${SOCKET_IP_ADDRESS}
+        FAIL    No relay is configured; smart plug support has been removed
     END
 
 Reboot Laptop

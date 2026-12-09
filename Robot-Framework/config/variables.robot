@@ -49,7 +49,6 @@ Set Variables
         Set Global Variable  ${RELAY_CHANNELS}      NONE
         Set Global Variable  ${BT_SERIAL_PORT}      NONE
         Set Global Variable  ${BT_BOARD_NAME}       NONE
-        Set Global Variable  ${PLUG_TYPE}   NONE
     ELSE
         ${config}      Read Config    ${CONFIG_PATH}/test_config.json
         Set Global Variable  ${SERIAL_PORT}        ${config['addresses']['${DEVICE}']['serial_port']}
@@ -61,8 +60,6 @@ Set Variables
         Run Keyword And Ignore Error    Set Global Variable  ${BT_BOARD_NAME}      ${config['addresses']['bluetooth_name']}
         Run Keyword And Ignore Error    Set Global Variable  ${STATIC_DEVICE_ID}   ${config['addresses']['${DEVICE}']['device_id']}
         Run Keyword And Ignore Error    Set Global Variable  ${STATIC_NETVM_NAME}  ${config['addresses']['${DEVICE}']['netvm_hostname']}
-        Run Keyword And Ignore Error    Set Global Variable  ${SOCKET_IP_ADDRESS}  ${config['addresses']['${DEVICE}']['socket_ip_address']}
-        Run Keyword And Ignore Error    Set Global Variable  ${PLUG_TYPE}          ${config['addresses']['${DEVICE}']['plug_type']}
         Run Keyword And Ignore Error    Set Global Variable  ${SWITCH_BOT}         ${config['addresses']['${DEVICE}']['switch_bot']}
         Run Keyword And Ignore Error    Set Global Variable  ${RELAY_NUMBER}       ${config['addresses']['${DEVICE}']['relay_number']}
         Run Keyword And Ignore Error    Set Global Variable  ${RPI_IP_ADDRESS}     ${config['addresses']['${DEVICE}']['rpi_ip_address']}
@@ -123,10 +120,6 @@ Set Variables
     IF  $result.stdout != '${EMPTY}'
         Set Global Variable        ${PASSWORD}         ${result.stdout}
     END
-    ${result} 	Run Process    sh    -c    cat /run/secrets/plug-login     shell=true
-    Set Global Variable        ${PLUG_USERNAME}    ${result.stdout}
-    ${result} 	Run Process    sh    -c    cat /run/secrets/plug-pass      shell=true
-    Set Global Variable        ${PLUG_PASSWORD}    ${result.stdout}
     ${result} 	Run Process    sh    -c    cat /run/secrets/switch-token   shell=true
     Set Global Variable        ${SWITCH_TOKEN}     ${result.stdout}
     ${result} 	Run Process    sh    -c    cat /run/secrets/switch-secret  shell=true

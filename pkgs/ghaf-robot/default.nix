@@ -1,12 +1,9 @@
 {
-  PyP100,
   iperf,
   imagemagick,
   ffmpeg,
-  plugp100,
   python3,
   robotframework-advancedlogging,
-  robotframework-jsonlibrary,
   robotframework-retryfailed,
   robotframework-seriallibrary,
   robotframework-debuglibrary,
@@ -24,9 +21,9 @@ writeShellApplication {
     (python3.withPackages (ps: [
       # These are taken from nixpkgs
       ps.robotframework
+      ps.requests
       ps.robotframework-sshlibrary
       ps.pyserial
-      ps.python-kasa
       ps.pytz
       ps.pandas
       ps.pyscreeze
@@ -38,12 +35,9 @@ writeShellApplication {
 
       # These are taken from this flake
       robotframework-advancedlogging
-      robotframework-jsonlibrary
       robotframework-retryfailed
       robotframework-seriallibrary
       robotframework-debuglibrary
-      PyP100
-      plugp100
     ]))
   ];
   text = ''

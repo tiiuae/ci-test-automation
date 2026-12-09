@@ -118,7 +118,7 @@ Cyclictest latency on ghaf-host
 Cyclictest latency on gui-vm
     [Documentation]    Run four cyclictest latency measurements on gui-vm and track min/avg/max
     ...                latency history across builds.
-    [Tags]             SP-T363  SP-T363-2  latency  lenovo-x1  darter-pro  dell-7330  excl-storeDisk  excl-secboot
+    [Tags]             SP-T363  SP-T363-2  latency  lenovo-x1  darter-pro  dell-7330  excl-storedisk  excl-secboot
     [Setup]           Ensure balanced power profile
     Measure cyclictest latency on target    ${GUI_VM}
     [Teardown]        Run Keywords    Set default low limit

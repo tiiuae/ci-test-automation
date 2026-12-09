@@ -6,7 +6,6 @@
 Documentation       Testing automatic suspension
 
 Library             ../../lib/output_parser.py
-Library             JSONLibrary
 Resource            ../../resources/app_keywords.resource
 Resource            ../../resources/common_keywords.resource
 Resource            ../../resources/device_control.resource
