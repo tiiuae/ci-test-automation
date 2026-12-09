@@ -123,7 +123,7 @@ Log In To Ghaf OS
         IF  "(END)" in $output
             Log To Console    Warning: Serial session was unexpectedly blocked by pager in ${TEST_NAME}    level=WARN
             Write Data    \x03
-            ${output}    SerialLibrary.Read Until    terminator=ghaf@${HOST}:
+            ${output}    SerialLibrary.Read Until    terminator=ghaf@${HOST}
             IF  "@${HOST}" in $output
                 Log To Console    Successfully exited serial pager and found shell prompt    level=WARN
                 RETURN
@@ -194,7 +194,7 @@ Save log
             ${journalctl_cmd}    Set Variable    journalctl --since "@${since}"
         END
         Write Data           sh -c '${journalctl_cmd} | tee /tmp/jrnl.txt | cat'${\n}
-        ${output}            SerialLibrary.Read Until    ghaf@${HOST}:
+        ${output}            SerialLibrary.Read Until    ghaf@${HOST}
         Write Advanced Testlog    journalctl.txt     ${output}
         Log  ${output}
     END
@@ -205,7 +205,7 @@ Get ethernet IP address
     ${status}            Connect via serial
     IF    ${status}
         Write Data           ifconfig${\n}
-        ${output}            SerialLibrary.Read Until    ghaf@${HOST}:
+        ${output}            SerialLibrary.Read Until    ghaf@${HOST}
         ${ip}                Get ip from ifconfig    ${output}   eth0
         Set Global Variable  ${DEVICE_IP_ADDRESS}  ${ip}
     ELSE
@@ -318,7 +318,7 @@ Run Command On Serial
             Send Password Via Serial Quietly
         END
     END
-    ${output}    SerialLibrary.Read Until    terminator=ghaf@${HOST}:
+    ${output}    SerialLibrary.Read Until    terminator=ghaf@${HOST}
     IF    ${opened_here}
         Delete All Ports
         Set Global Variable    ${UART_CAPTURE_ACTIVE}    ${False}
@@ -395,7 +395,7 @@ Run Command on VM Via Serial
             Send Password Via Serial Quietly
         END
     END
-    ${prompt_output}   SerialLibrary.Read Until    terminator=ghaf@${HOST}:
+    ${prompt_output}   SerialLibrary.Read Until    terminator=ghaf@${HOST}
     IF    $post_auth_output != '${EMPTY}' and $search2 not in $post_auth_output
         ${prompt_output}    Catenate    SEPARATOR=    ${post_auth_output}    ${prompt_output}
     END
@@ -478,12 +478,12 @@ Drain Serial Output
                     CONTINUE
                 END
                 IF    ${recover_with_ctrl_c}
-                    Write Data    ${recovery_char}    \x03
+                    Write Data    \x03
                 ELSE
                     Write Data    ${\n}
                 END
                 ${status}    ${prompt_output}    Run Keyword And Ignore Error
-                ...    SerialLibrary.Read Until    terminator=ghaf@${HOST}:
+                ...    SerialLibrary.Read Until    terminator=ghaf@${HOST}
                 IF    '${status}' == 'PASS' and ${save_output}
                     Append Normalized UART Capture    ${prompt_output}
                 END
