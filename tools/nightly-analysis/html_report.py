@@ -266,6 +266,12 @@ def execution_error_groups(configurations):
                 if (message.startswith("Calling method 'end_test' of listener '")
                         and "/ZephyrListener.py' failed:" in message):
                     normalized = re.sub(r"'[^'\n]*/ZephyrListener\.py'", "'ZephyrListener.py'", message, count=1)
+                elif message.startswith("Failed to save test results to Zephyr.\n"):
+                    normalized = re.sub(
+                        r"\n[ \t]*Test name: [^\n]*\n[ \t]*with Exception: ",
+                        "\nException: ", message, count=1,
+                    )
+                if normalized != message:
                     normalized = re.sub(
                         r"/rest/atm/1\.0/testrun/[^/\s]+/testcase/[^/\s]+/testresult(?=[\s?'\"]|$)",
                         "/rest/atm/1.0/testrun/{test_run}/testcase/{test_case}/testresult",
