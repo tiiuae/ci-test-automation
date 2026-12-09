@@ -213,6 +213,11 @@
     "app_id": "chrome-outlook.office.com__mail_-Default",
     "close_button": "window-close-neg.png"
   },
+  "Record Screen": {
+    "display_name": "Record screen",
+    "VM": "gui-vm",
+    "process_name": "gpu-screen-recorder"
+  },
   "Slack": {
     "display_name": "Slack",
     "VM": "comms-vm",
