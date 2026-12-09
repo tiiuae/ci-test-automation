@@ -5,7 +5,7 @@
 
 # ci-test-automation
 
-Robot framework suites, libraries and requirements for running tests to ghaf-project nixOS with real HW.
+Robot Framework suites and libraries for running tests on Ghaf NixOS with real hardware.
 
 ## Nix Flake usage
 

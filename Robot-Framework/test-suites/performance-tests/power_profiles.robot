@@ -6,7 +6,6 @@
 Documentation       Testing power consumption with different power profiles on Lenovo-X1
 
 Library             ../../lib/output_parser.py
-Library             JSONLibrary
 Resource            ../../resources/common_keywords.resource
 Resource            ../../resources/gui-vm_keywords.resource
 Resource            ../../resources/gui.resource
