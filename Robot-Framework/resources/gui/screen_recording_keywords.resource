@@ -21,38 +21,36 @@ Start screen recording
         ${test_name}     Replace String   ${TEST_NAME}   ${SPACE}   _
         ${video_file}    Set Variable     /home/${USER_LOGIN}/Videos/${test_name}.mkv
     END
-    # "-w portal -restore-portal-session yes" removed due to SSRCSP-9253
     ${cmd}     Catenate    SEPARATOR=${SPACE}
     ...    systemd-run --user --collect --no-block --unit=${unit_name} --property=PartOf=graphical-session.target --property=KillMode=control-group
     ...    /bin/sh -lc 'WAYLAND_DISPLAY=wayland-1 exec gpu-screen-recorder
-    ...    -w eDP-1 -c mkv -k h264 -ac opus -f 60 -cursor yes
+    ...    -w portal -c mkv -k h264 -ac opus -f 60 -cursor yes -restore-portal-session yes
     ...    -cr limited -encoder gpu -q very_high -a device:default_output
-    ...    -o ${video_file}
-    ...    </dev/null >${log_file} 2>&1'
+    ...    -o ${video_file} </dev/null >${log_file} 2>&1'
     Run Command      ${cmd}
-    # Authentication is required every time when recording screen directly without xdg-desktop-portal
-    Wait Until Keyword Succeeds    10x    0.5s    Verify Text Is On The Screen    Authentication required
-    Confidential password write    ${PASSWORD}
-    Wait Until Keyword Succeeds    10x    0.5s    Run Command    ls -la ${video_file}
-    Wait Until Keyword Succeeds    20x    0.5s    Run Command    flock -n "$XDG_RUNTIME_DIR/ghaf-screen-record.lock" true
-    # TRY
-    #     Wait Until Keyword Succeeds    10x    0.5s    Run Command    ls -la ${video_file}
-    # EXCEPT
-    #     Select a display to record
-    #     Wait Until Keyword Succeeds    10x    0.5s    Run Command    ls -la ${video_file}
-    # END
+    TRY
+        Wait for screen recording to start   ${video_file}
+    EXCEPT
+        Select a display to record
+        Wait for screen recording to start   ${video_file}
+    END
     [Teardown]       Run Keyword If   '${KEYWORD_STATUS}' == 'FAIL'   Run Keywords   Timestamp last screenshot
     ...              AND   Run Command   cat ${log_file}
+
+Wait for screen recording to start
+    [Arguments]    ${video_file}
+    Wait Until Keyword Succeeds    10x    0.5s    Run Command    ls -la ${video_file}
+    Wait Until Keyword Succeeds    20x    0.5s    Run Command    flock -n "$XDG_RUNTIME_DIR/ghaf-screen-record.lock" true
 
 Select a display to record
     [Documentation]   Try to allow screen capture if recording file was not created
     TRY
         Wait Until Keyword Succeeds    5x    0.5s    Verify Text Is On The Screen    Share your screen
     EXCEPT
-        Log   Did not find a window to allow screen capture, probably already allowed
+        Log   Did not find a window to allow screen capture, probably already allowed   console=True
     ELSE
         Run ydotool command   mousemove --absolute -x 500 -y 300
-        Run ydotool command   click 0xC0
+        Click
         Press Key(s)          ENTER
     END
 
