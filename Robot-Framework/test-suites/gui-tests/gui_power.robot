@@ -14,6 +14,7 @@ Resource            ../../resources/measurement_keywords.resource
 Resource            ../../resources/serial_keywords.resource
 Resource            ../../resources/setup_keywords.resource
 Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/suspend_diagnostics.resource
 
 Test Setup          GUI Power Test Setup
 Test Teardown       GUI Power Test Teardown
@@ -35,6 +36,7 @@ Suspend and wake up from power menu
     ...               Logs device power consumption during the test
     ...               if power measurement tooling is set.
     [Tags]            SP-T492  lab-only
+    Start Suspend Diagnostics
     Start power measurement       ${BUILD_ID}   timeout=180
     # Connect back to gui-vm after power measurement has been started
     Switch to vm    ${GUI_VM}   user=${USER_LOGIN}
@@ -146,6 +148,7 @@ Log out and log in with shortcut
 Suspend and wake up from lock screen
     [Documentation]   Suspend the device from lock screen suspend icon and wake up.
     [Tags]            SP-T245  lab-only
+    Start Suspend Diagnostics
     Press Key(s)          LEFTMETA+ESC
     Locate on screen      image  ${LOCK_ICON}      0.95
     Locate and click      image  suspend-neg.png   0.95
@@ -160,6 +163,7 @@ GUI Power Test Setup
     Start screen recording
 
 GUI Power Test Teardown
+    Stop Suspend Diagnostics
     IF  $TEST_STATUS != 'PASS' and 'took too long' not in $TEST_MESSAGE and 'Login time was not saved' not in $TEST_MESSAGE
         Hard Reboot Device And Connect
         IF    ${IS_AVAILABLE}

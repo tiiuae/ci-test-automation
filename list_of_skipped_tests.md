@@ -34,6 +34,7 @@
 
 | DATE SET   | TEST CASE / KEYWORD                      | TICKET / Additional Data                                                                               | Error Log Context       |
 | ---------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------ | ----------------------- |
+| 10.12.2026 | Start Suspend Diagnostics                | Capture UART with kernel INFO messages to investigate intermittent Darter Pro Prod suspend failures    |                         |
 | 11.11.2026 | Hard Reboot Device And Connect           | Press ON twice if laptop did not boot after first press                                                | ON pressed twice        |
 | 16.10.2026 | Try To Recover SSH Connection Via Serial | In Check If Device Is Available restart net-vm if only serial is available after reboot                | SSH recovery            |
 | 04.09.2026 | Account lockout after failed GUI login   | Tolerate one missed faillock increment                                                                 | Account lockout         |
