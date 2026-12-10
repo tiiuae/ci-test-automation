@@ -236,7 +236,7 @@ Close app via GUI
     Check that App is running in VM    ${app_key}   range=5
     Switch to vm       ${GUI_VM}  user=${USER_LOGIN}
     Log To Console     Clicking the close button of the application window
-    Locate and click   image  ${app_key}[close_button]  0.9  iterations=25  wiggle=True
+    Locate and click   image  ${app_key}[close_button]  0.92  iterations=25  wiggle=True
     IF  ${verify_is_killed}
         ${status}          Run Keyword And Return Status  Check that App is not running in VM    ${app_key}   range=5
         Should Be True     ${status}   Failed to close the application

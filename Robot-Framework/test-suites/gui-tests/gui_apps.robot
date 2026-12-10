@@ -139,7 +139,7 @@ Record screen with keyboard shortcut
 Use Unsafe shares to move image via COSMIC Files GUI
     [Documentation]    Save an image from ${Google Chrome}[display_name] to the Unsafe chrome-vm share,
     ...                then copy it to the Unsafe business-vm share using ${COSMIC Files}[display_name].
-    [Tags]             SP-T198  SP-T198-7  shares
+    [Tags]             SP-T198  shares
     ${file_name}       Set Variable    Solitary_tree_-_geograph.org.uk_-_1145309.jpg
     ${image_url}       Set Variable    https://commons.wikimedia.org/wiki/Special:Redirect/file/Solitary_tree_-_geograph.org.uk_-_1145309.jpg
     ${source_share}    Set Variable    "/Shares/Unsafe chrome-vm share"

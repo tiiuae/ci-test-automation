@@ -140,8 +140,7 @@ Select setup option and continue
 
 Switch theme and verify
     [Documentation]    Switch to light theme and then back to dark theme.
-    ${page_name}   Set Variable   Personalize appearance
-    Check that page is correct   ${page_name}
+    Check that page is correct   appearance
 
     # Switch to light
     Locate and click  text   Light   scale=3
@@ -160,18 +159,18 @@ Switch layout and verify
     [Documentation]    Switch to bottom panel layout and then back to top panel
     Check that page is correct   Top Panel
 
-    # Switch to bottom panel, confirm by checking that keyboard layout is shown at the bottom middle of the screen
+    # Switch to bottom panel, confirm by checking that keyboard layout is shown at the bottom
     Locate and click  text   Bottom Panel
     Run ydotool command   mousemove -x 0 -y -40
     Click
     Wait Until Keyword Succeeds  3x  1s
-    ...  Verify item is near expected coordinates   555   585   searched_type=text   searched_item=classic   tolerance=50
+    ...  Verify item is near expected coordinates   555   585   searched_type=text   searched_item=fi   tolerance=50
 
-    # Switch to top panel, confirm by checking that app launcher is at the bottom middle of the screen
+    # Switch to top panel, confirm by checking that keyboard layout is shown at the top
     Run ydotool command   mousemove -x -150 -y 0
     Click
     Wait Until Keyword Succeeds  3x  1s
-    ...  Verify item is near expected coordinates   440   585   searched_type=image   searched_item=${APP_MENU_LAUNCHER}   tolerance=50   confidence=0.90
+    ...  Verify item is near expected coordinates   790   10   searched_type=text   searched_item=fi   tolerance=50
     Move to next page
 
 Verify language

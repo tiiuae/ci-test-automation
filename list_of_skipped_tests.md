@@ -34,7 +34,6 @@
 
 | DATE SET   | TEST CASE / KEYWORD                      | TICKET / Additional Data                                                                               | Error Log Context       |
 | ---------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------ | ----------------------- |
-| 16.11.2026 | Start screen recording                   | SSRCSP-9253, record screen directly without portal                                                     |                         |
 | 11.11.2026 | Hard Reboot Device And Connect           | Press ON twice if laptop did not boot after first press                                                | ON pressed twice        |
 | 16.10.2026 | Try To Recover SSH Connection Via Serial | In Check If Device Is Available restart net-vm if only serial is available after reboot                | SSH recovery            |
 | 04.09.2026 | Account lockout after failed GUI login   | Tolerate one missed faillock increment                                                                 | Account lockout         |
