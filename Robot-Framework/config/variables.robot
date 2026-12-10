@@ -112,6 +112,7 @@ Set Variables
         Set Global Variable        ${LOGIN_PI}   ${result.stdout}
         ${result} 	Run Process    sh    -c    cat /run/secrets/pi-pass  shell=true
         Set Global Variable        ${PASSWORD_PI}   ${result.stdout}
+    END
     # Power measurement agent of dev orin-nx
     IF  "${RPI_IP_ADDRESS}" == "172.18.16.38"
         ${result} 	Run Process    sh    -c    cat /run/secrets/pm1-login  shell=true
