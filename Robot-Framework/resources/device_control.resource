@@ -174,6 +174,7 @@ Wake up device
     Log To Console    Pressing the power button...
     Press Button      ${SWITCH_BOT}-ON
     Check If Device Is Available    retry=30s   action=suspend
+    [Teardown]    Stop Suspend UART Capture
 
 Verify shutdown via network
     [Documentation]    Check ping and port 22 until device stops responding both.
@@ -225,7 +226,7 @@ Confirm suspension and wake up the device
     Wait For Device Going Offline    ${DEVICE_IP_ADDRESS}
 
     Log To Console      Letting the device stay suspended for 30 sec
-    Wait                30
+    Wait With Suspend UART Capture    30
     Log To Console      Waking the device up by pressing the power button for 1 sec
     Wake up device
 
