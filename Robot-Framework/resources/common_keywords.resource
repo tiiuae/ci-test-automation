@@ -104,9 +104,11 @@ Get VM list
     Should Not Be Empty     ${vm_list}   VM list is empty
     IF    ${with_host}    Append To List   ${vm_list}   ${HOST}
 
-    # Ephemeral VM does not boot automatically, it can only be tested after it has been manually booted
-    IF   $EPHEM_VM in $vm_list
-        Remove Values From List    ${vm_list}    ${EPHEM_VM}
+    # Ephemeral and runtime VMs do not boot automatically, they can only be tested once booted
+    FOR    ${vm}    IN    @{vm_list}
+        IF    "ephem" in $vm or "rtapp" in $vm
+            Remove Values From List    ${vm_list}    ${vm}
+        END
     END
 
     RETURN    @{vm_list}
