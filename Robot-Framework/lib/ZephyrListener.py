@@ -4,9 +4,12 @@
 from html import escape
 from JenkinsContext import JenkinsContext
 from Zephyr import Zephyr, ZephyrTestStatuses
+from pathlib import Path
 from robot.running import TestCase
 from robot.result import TestCase as TestResult
 from robot.result import Keyword as KeywordResult
+from robot.reporting import ResultWriter
+from tempfile import TemporaryDirectory
 from robot.libraries.BuiltIn import BuiltIn
 from robot.api import logger
 
@@ -117,6 +120,7 @@ class ZephyrListener:
     def __init__(self):
         self.zephyr = Zephyr()
         self.nightly_failures = []
+        self.failed_tests_execution_ids = {}
 
     def start_suite(self, suite, result):
         if result.parent is None:
@@ -134,6 +138,19 @@ class ZephyrListener:
             and JenkinsContext().is_triggered_by_nightly()
         ):
             self.send_nightly_summary()
+
+    def output_file(self, path):
+        with TemporaryDirectory() as tmpdir:
+            for failed_test in self.failed_tests_execution_ids:
+                log_path = Path(tmpdir) / f"{failed_test}.html"
+                execution_id = self.failed_tests_execution_ids[failed_test]
+                ResultWriter(path).write_results(
+                    test=failed_test,
+                    log=log_path,
+                    report=None,
+                    statusrc=False,
+                )
+                self.zephyr.attach_test_result_file(execution_id=execution_id, file_path=log_path)
 
     def get_target(self):
         job_env_var = BuiltIn().get_variable_value("${JOB}")
@@ -184,6 +201,9 @@ class ZephyrListener:
                         test_run_key=test_cycle, test_case_key=zephyr_tag, status=status,
                         comment=self.get_message_for_result(result), env_name=env_name)
                     execution_id = execution['id']
+
+                    if result.status != "PASS":
+                        self.failed_tests_execution_ids[test.longname] = execution_id
                 else:
                     logger.error(f"Failed to save test results to Zephyr.\n Test name: {test.name}\n Test tag: {zephyr_tag}\n Test Cycle: {test_cycle}\n")
         except Exception as exc:
