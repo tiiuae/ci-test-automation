@@ -5,6 +5,7 @@ import os
 import requests
 from robot.api import logger
 from http import HTTPStatus
+from pathlib import Path
 
 class ZephyrError(Exception):
     pass
@@ -109,7 +110,24 @@ class Zephyr:
             expected_statuses=(HTTPStatus.OK, HTTPStatus.NOT_FOUND),
         )
 
-    def update_test_result(self, test_run_key: str, test_case_key: str, comment, actual_end_date=None):
+    def attach_test_result_file(self, execution_id: int, file_path: Path) -> None:
+        url = f"{self.zephyr_api}/testresult/{execution_id}/attachments"
+        with file_path.open("rb") as attachment:
+            response = requests.post(
+                url,
+                headers={"Authorization": self.headers["Authorization"]},
+                files={"file": (file_path.name, attachment)},
+                timeout=30,
+                verify=False,
+                allow_redirects=False,
+            )
+        self.check_http_status(
+            response,
+            f"Failed to attach file to test result {execution_id}.",
+            HTTPStatus.OK, HTTPStatus.CREATED, HTTPStatus.NO_CONTENT,
+        )
+
+    def update_test_result(self, test_run_key: str, test_case_key: str, comment=None, actual_end_date=None):
         """Update the last result's comment and optional end date, preserving its status."""
         payload = {"comment": comment}
         if actual_end_date is not None:
