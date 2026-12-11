@@ -72,6 +72,7 @@ Turn Relay On
 Check Serial Connection
     [Documentation]    Check if device is available by serial
     [Arguments]        ${range}=30x
+    Stop Suspend UART Capture
     Log To Console     Trying to connect via serial...
     Should Not Be Equal    ${SERIAL_PORT}      NONE     msg=There is no address for serial connection
 
@@ -420,6 +421,47 @@ Send Password Via Serial Quietly
     ${previous_log_level}    Set Log Level    NONE
     Write Data    ${PASSWORD}${\n}
     Set Log Level    ${previous_log_level}
+
+Start Suspend UART Capture
+    [Documentation]    Open UART for periodic reading into a local file, or skip if the port is unavailable
+    [Arguments]    ${log_file}
+    Create Directory    ${OUTPUT_DIR}/outputs/uart
+    ${status}    ${opened}    Run Keyword And Ignore Error    Open Serial Port
+    IF    $status != 'PASS' or str($opened) != 'True'
+        Log    Suspend UART diagnostics skipped: cannot open ${SERIAL_PORT}: ${opened}    WARN
+        RETURN    ${False}
+    END
+    Set Test Variable    ${suspend_uart_file}    ${log_file}
+    ${timestamp}    DateTime.Get Current Date    time_zone=UTC
+    OperatingSystem.Append To File    ${log_file}    ${\n}# Suspend UART capture started ${timestamp} UTC${\n}
+    Set Test Variable    ${suspend_uart_log_file}    ${log_file}
+    RETURN    ${True}
+
+Save Suspend UART Output
+    [Documentation]    Read buffered serial output and append it to the local suspend log
+    ${log_file}    Get Variable Value    ${suspend_uart_file}    ${None}
+    IF    $log_file is not None
+        ${output}    SerialLibrary.Read All Data
+        OperatingSystem.Append To File    ${log_file}    ${output}
+    END
+
+Wait With Suspend UART Capture
+    [Arguments]    ${seconds}
+    FOR    ${second}    IN RANGE    ${seconds}
+        Save Suspend UART Output
+        Sleep    1s
+    END
+    Save Suspend UART Output
+
+Stop Suspend UART Capture
+    [Documentation]    Save remaining output and close the port before serial recovery
+    ${log_file}    Get Variable Value    ${suspend_uart_file}    ${None}
+    IF    $log_file is None
+        RETURN
+    END
+    Run Keyword And Warn On Failure    Save Suspend UART Output
+    Set Test Variable    ${suspend_uart_file}    ${None}
+    Delete All Ports
 
 Start UART Log Capture
     [Documentation]    Open the serial port for passive UART capture and initialize the target log file.

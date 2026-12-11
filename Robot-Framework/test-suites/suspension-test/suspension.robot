@@ -14,6 +14,7 @@ Resource            ../../resources/gui.resource
 Resource            ../../resources/measurement_keywords.resource
 Resource            ../../resources/setup_keywords.resource
 Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/suspend_diagnostics.resource
 
 
 *** Test Cases ***
@@ -35,21 +36,21 @@ Automatic suspension
     Start power measurement  ${BUILD_ID}   timeout=1500
     Switch to vm    ${GUI_VM}   user=${USER_LOGIN}
 
-    Wait                     60
+    Wait With Suspend UART Capture    60
     Set timestamp            before_suspend_start
-    Wait                     60
+    Wait With Suspend UART Capture    60
     Set timestamp            before_suspend_end
-    Wait                     200
+    Wait With Suspend UART Capture    200
 
     Check the screen state   off
 
-    Wait                     610
+    Wait With Suspend UART Capture    610
 
     Wait For Device Going Offline   ${DEVICE_IP_ADDRESS}
 
-    Wait                     60
+    Wait With Suspend UART Capture    60
     Set timestamp            suspend_start
-    Wait                     240
+    Wait With Suspend UART Capture    240
     Set timestamp            suspend_end
 
     Wake up device
@@ -111,8 +112,10 @@ Test setup
     Save max brightness
     Set display to max brightness
     Wiggle cursor
+    Start Suspend Diagnostics
 
 Test teardown
+    Stop Suspend Diagnostics
     IF  $TEST_STATUS!='PASS'
         Hard Reboot Device And Connect
     END
@@ -120,6 +123,7 @@ Test teardown
     Stop screen recording   ${TEST_STATUS}   ${TEST_NAME}
 
 App suspension test teardown
+    Stop Suspend Diagnostics
     ${ssh_available}    Try To Check Ssh On Device    retry=3x    interval=1s    ssh_timeout=5s
     IF    not ${ssh_available}
         Hard Reboot Device And Connect
@@ -160,7 +164,7 @@ Suspend device via GUI and wake up
     IF    not ${any_app_started}
         FAIL    PRECONDITION FAILED: No applications were launched. The test could not be performed.
     END
-    Switch to vm    ${GUI_VM}   user=${USER_LOGIN}
+    Start Suspend Diagnostics
     Select power menu option   x=815   y=120
     Confirm suspension and wake up the device
 
