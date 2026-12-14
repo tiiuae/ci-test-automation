@@ -43,7 +43,13 @@ AI assessment: {{ ai.get('summary', ai.get('slack_summary', ai.finding))|summary
 {% endfor %}
 {% for phase in run.phases %}
 {% for issue in phase.suite_failures if issue.url not in configuration.grouped_suite_urls %}
-<p>{{ link(issue.url, issue.suite ~ ' ' ~ issue.stage ~ ': ' ~ issue.message) }}</p>
+<p>{{ link(issue.url, suite_failure_name(phase, issue)) }}:<br>
+<code class="error-message">{{ issue.message|error_excerpt }}</code><br>
+{% if issue.stage == 'setup' %}
+Dependent tests were blocked by suite setup.
+{% else %}
+Tests inherited the suite teardown failure.
+{% endif %}</p>
 {% endfor %}
 {% endfor %}
 {% if not configuration.has_tests and run.metadata.get('status') != 'SKIPPED' %}

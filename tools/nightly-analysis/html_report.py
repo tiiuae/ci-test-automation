@@ -51,6 +51,14 @@ def test_error_excerpt(test):
     return "\n".join(messages) or error_excerpt(test["message"])
 
 
+def suite_failure_name(phase, issue):
+    for test in phase["tests"]:
+        for event in test.get("suite_trace", []):
+            if event.get("id") == issue["id"] and event.get("url") == issue["url"]:
+                return event["name"]
+    return issue["suite"].rsplit(".", 1)[-1] + " " + issue["stage"].title()
+
+
 def link(url, text):
     safe = (
         url
@@ -428,6 +436,7 @@ def render(report, output, link=link, without_ai=False):
     )
     environment.globals["recorded_outcome"] = recorded_outcome
     environment.globals["stage_failure_details"] = stage_failure_details
+    environment.globals["suite_failure_name"] = suite_failure_name
     for filename in ("report.html", "summary.html"):
         write_html(output / filename, environment.get_template(filename), context)
     write_json(output / "analysis.json", report)
