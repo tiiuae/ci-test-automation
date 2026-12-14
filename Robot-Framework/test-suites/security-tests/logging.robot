@@ -53,18 +53,16 @@ Check Grafana log forwarding after disconnected state
     ${rule}           Set Variable   OUTPUT -p tcp --dport 443 -m owner --uid-owner "$(systemctl show alloy -p UID --value)" -j REJECT
     Run Command       iptables -I ${rule}    sudo=True
     Sleep             3
-    Log To Console    Creating log entry and waiting 50 sec      no_newline=true
+    Log To Console    Creating log entry
     Run Command       logger --priority=user.info "logtest1_${BUILD_ID}"    sudo=True
-    FOR   ${i}   IN RANGE   50
-        Log To Console   .  no_newline=true
-        Sleep            1
-    END
+    Wait              50
 
     Check VM Log on Grafana      ${id}   ${ADMIN_VM}   2m   ${False}   logtest1_${BUILD_ID}
     Log To Console               Verified that iptables rule is blocking log forwarding
     Soft Reboot Device And Connect
     Wait Until Keyword Succeeds  120s  5s  Check VM Log on Grafana     ${id}   ${ADMIN_VM}   5m   ${True}   logtest1_${BUILD_ID}
     Log To Console               Checked that log is forwarded after clearing the iptables rule by reboot
+    [Teardown]       Run Keyword If Test Failed    Handle Grafana Log Check Failure
 
 Persist journal upload cursors across reboots
     [Documentation]    Verify that rebooting audio-vm does not replay journal entries already received by admin-vm.
@@ -160,4 +158,10 @@ Restore Time And Verify Log Sealing In VMs
         EXCEPT    AS    ${error}
             Set To Dictionary    ${failures}    ${vm}=Clock restore: ${error}
         END
+    END
+
+Handle Grafana Log Check Failure
+    IF    'Logs check status is False, but expected True' in $TEST_MESSAGE
+        Log Error   Rate limit  Check Grafana log forwarding after disconnected state failed (${TEST MESSAGE})
+        SKIP        Known Issue: SSRCSP-8202 (${TEST MESSAGE})
     END

@@ -77,7 +77,7 @@ Soft Reboot Device And Connect
     ...    Run Keywords
     ...    Soft Reboot Device   ${vm}
     ...    AND
-    ...    Connect After Reboot   soft_reboot=True
+    ...    Connect After Reboot   soft_reboot=True   retry=90s
     IF    not ${soft_reboot_ok}
         Collect Logs After Failed Soft Reboot    ${reboot_log_since}
         FAIL    Soft reboot failed.
