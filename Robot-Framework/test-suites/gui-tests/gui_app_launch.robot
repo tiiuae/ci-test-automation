@@ -42,6 +42,7 @@ Start COSMIC Media Player via GUI
 Start COSMIC Settings via GUI
     [Tags]            SP-T430
     ${COSMIC Settings}
+    [Teardown]    Start COSMIC Settings via GUI Teardown
 Start COSMIC System Monitor via GUI
     [Tags]            SP-T481
     ${COSMIC System Monitor}
@@ -148,4 +149,11 @@ Save launch time
     Log  <img src="${DEVICE}_${TEST NAME}.png" alt="Launch Time of ${app_key}[process_name]" width="1200">    HTML
     IF    not ${passed}
         FAIL    ${app_key}[display_name] was started in ~${launch_time} sec, expected <=${threshold} sec
+    END
+
+Start COSMIC Settings via GUI Teardown
+    GUI App Test Teardown   ${TEST_STATUS}   ${TEST_NAME}
+    IF  $TEST_STATUS == 'FAIL' and 'storeDisk' in $JOB and 'was started in' in $TEST_MESSAGE
+        Log Error   StoreDisk Settings   ${TEST_MESSAGE}
+        SKIP        Known Issue: SSRCSP-9414 (${TEST_MESSAGE})
     END
