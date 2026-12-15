@@ -10,7 +10,7 @@ Resource            ../../resources/common_keywords.resource
 Resource            ../../resources/file_keywords.resource
 Resource            ../../resources/ssh_keywords.resource
 
-Test Tags           files  bat  lenovo-x1  darter-pro  dell-7330
+Test Tags           files  bat  lenovo-x1  darter-pro
 
 
 *** Variables ***
@@ -75,8 +75,49 @@ Open text file with COSMIC Text Editor
     [Teardown]  Run Keywords  Remove the file in VM    /tmp/test_text.txt    ${GUI_VM}    ${USER_LOGIN}    AND
     ...                       Kill App in VM    ${COSMIC Text Editor}    log_file=${OUTPUT_FILE}
 
+Open Multiple Images Same Time
+    [Documentation]    Open two images concurrently and check both windows in GUI_VM and viewer processes in MEDIA_VM.
+    [Tags]    SP-T543
+    ${image_1}    ${image_2}    Create Two Images
+    Check that App is not running in VM    ${Ghaf Isolated Image Viewer}
+
+    Switch to vm    ${GUI_VM}    user=${USER_LOGIN}
+    Open file with XDG handler   ${image_1}   sudo=False
+    Wait Until Keyword Succeeds    3x   2s
+    ...   Check Windows And Processes Running For Media App     ${Ghaf Isolated Image Viewer}    ${image_1}
+
+    Switch to vm    ${GUI_VM}    user=${USER_LOGIN}
+    Open file with XDG handler   ${image_2}   sudo=False
+    Wait Until Keyword Succeeds    3x   2s
+    ...   Check Windows And Processes Running For Media App     ${Ghaf Isolated Image Viewer}    ${image_1}    ${image_2}
+    [Teardown]    Kill app and XDG process    ${Ghaf Isolated Image Viewer}[process_name]
+
 
 *** Keywords ***
+Create Two Images
+    Take a screenshot
+    ${directory}    ${filename}    OperatingSystem.Split Path    ${SCREENSHOT_GHAF}
+
+    ${first_image}     Set variable    ${SCREENSHOT_GHAF}
+    ${second_image}    Set variable    ${directory}/open_multiple_images_same_time.jpg
+
+    Copy file            ${SCREENSHOT_GHAF}    ${second_image}
+    RETURN    ${first_image}    ${second_image}
+
+Check Windows And Processes Running For Media App
+    [Arguments]     ${app}    @{files_paths}
+    Switch to vm    ${GUI_VM}    user=${USER_LOGIN}
+    ${toplevels}    Get GUI VM toplevels
+
+    Switch to vm    ${MEDIA_VM}
+    ${viewer_processes}     Run Command    pgrep -f "${app}[process_name]" -a
+
+    FOR    ${filepath}    IN    @{files_paths}
+        ${_}    ${filename}    OperatingSystem.Split Path    ${filepath}
+        Should Contain    ${toplevels}           ${filename}   msg=No window for viewer of ${filename}
+        Should Contain    ${viewer_processes}    ${filename}   msg=No viewer processes for ${filename}
+    END
+
 Remove the file in VM
     [Arguments]        ${file_name}    ${vm}   ${user}=ghaf
     Switch to vm       ${vm}   user=${user}
