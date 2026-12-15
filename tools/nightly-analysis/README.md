@@ -46,6 +46,32 @@ keeping results. Without `--output`, results go under
 or the artifact timestamp. Keep the absolute output path printed by the command.
 Repeating collection for the same URL reuses its saved directory and cache.
 
+### Local artifacts
+
+To read a local copy of the nightly artifact directory without HTTP requests:
+
+```bash
+nix run .#nightly-analyze -- \
+  --input /path/to/nightly-artifacts \
+  --artifact-url 'https://ci.example/artifacts/ghaf-nightly/EXACT-RUN/' \
+  --output /tmp/nightly-report \
+  --without-ai
+```
+
+The input directory must contain the same layout as the published artifact root,
+including the `packages.*` directories. `--artifact-url` supplies the public base
+URL used for evidence links; it is not downloaded. Local input requires an explicit
+`--output` and cannot be combined with `--url`.
+
+Input and output must be separate directories without nesting. The input is read
+only; copied artifacts and parsing caches are stored under output. Symbolic links
+are followed when their destinations stay inside the input directory. Links outside
+input, broken links and directory cycles are skipped. Skipped test results or
+metadata are reported as collection gaps.
+Saved operations such as `--render-only` continue to use only `--output`.
+
+### Generated reports
+
 Two reports are generated:
 
 - `report.html`: original errors, setup/body/teardown, suite fixtures, recorded

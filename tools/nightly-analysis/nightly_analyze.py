@@ -12,11 +12,13 @@ from html.parser import HTMLParser
 import json
 import re
 from hashlib import sha256
+from os import utime
 from pathlib import Path
+from shutil import copyfile
 import sys
 from time import perf_counter
 from urllib.error import HTTPError, URLError
-from urllib.parse import unquote, urljoin, urlsplit
+from urllib.parse import quote, unquote, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from hw_diagnostics import DIAGNOSTIC_LIMIT, collect_hw_diagnostics, stage_failure_details
@@ -145,6 +147,71 @@ class Source:
             else:
                 files.append(child)
         return files
+
+
+class LocalSource(Source):
+    def __init__(self, base, cache, root):
+        self.base, self.cache = base, cache
+        self.root = root.resolve(strict=True)
+        if not self.root.is_dir():
+            raise ValueError("--input must be a directory")
+        self.downloaded_bytes = 0
+        self.listings = 0
+        self.gaps = []
+
+    def path(self, url):
+        if not contained_url(self.base, url):
+            raise ValueError("Artifact URL outside input")
+        relative = unquote(urlsplit(url).path)[len(unquote(urlsplit(self.base).path)) :]
+        path = self.root / relative
+        try:
+            resolved = path.resolve(strict=True)
+        except RuntimeError as error:
+            raise ValueError("Symlink cycle") from error
+        if not resolved.is_relative_to(self.root):
+            raise ValueError("Artifact outside input")
+        if resolved.is_dir():
+            for parent in path.parents:
+                if parent.resolve() == resolved:
+                    raise ValueError("Directory symlink cycle")
+                if parent == self.root:
+                    break
+        return path, relative
+
+    def get(self, url, listing=False, limit=None):
+        path, relative = self.path(url)
+        limit = limit or (XML_LIMIT if path.suffix == ".xml" else TEXT_LIMIT)
+        if not path.is_file() or path.stat().st_size > limit:
+            raise ValueError("Local artifact unavailable or exceeds size limit")
+        destination = self.cache / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        copyfile(path, destination)
+        # Preserve XML cache identity without copying read-only source permissions.
+        stat = path.stat()
+        utime(destination, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        return destination
+
+    def links(self, url):
+        path, relative = self.path(url)
+        self.listings += 1
+        if self.listings > 2000:
+            raise ValueError("Directory listing limit reached")
+        links = []
+        for child in path.iterdir():
+            child_url = url + quote(child.name, safe="")
+            try:
+                self.path(child_url)
+            except (OSError, ValueError) as error:
+                relevant = (
+                    "test-results" in relative.split("/")
+                    or child.name in ("manifest.json", "test-results.json", "test-results")
+                    or (not relative and child.name.startswith("packages."))
+                )
+                if relevant:
+                    self.gaps.append(f"Artifact omitted: {child_url} ({error})")
+                continue
+            links.append(child_url + ("/" if child.is_dir() else ""))
+        return sorted(links)
 
 
 def collect(source):
@@ -362,6 +429,7 @@ def collect(source):
             except failures as error:
                 run["gaps"].append(f"Cannot collect HW run: {error}")
             collect_hw_diagnostics(source, run)
+    report["gaps"].extend(getattr(source, "gaps", []))
     if not report["targets"]:
         report["gaps"].append("No published HW test-results.json was found in the artifact directories.")
     report["performance"]["elapsed_seconds"] = round(perf_counter() - started, 3)
@@ -451,7 +519,11 @@ def analyze(args, output, url=None):
         if source_path.is_file() and json.loads(source_path.read_text())["url"] != url:
             raise ValueError("This output directory belongs to a different nightly")
         source_path.write_text(json.dumps({"schema_version": 1, "url": url}) + "\n", encoding="utf-8")
-        report = collect(Source(url, output / "cache"))
+        if args.input:
+            source = LocalSource(url, output / "cache", args.input)
+        else:
+            source = Source(url, output / "cache")
+        report = collect(source)
         published_upstream(report)
         if not args.output and report.get("upstream"):
             numbered = output.with_name("nightly-" + report["upstream"]["build"])
@@ -472,6 +544,8 @@ def analyze(args, output, url=None):
 
 def main():
     parser = argparse.ArgumentParser(prog="nightly-analyze", description=__doc__)
+    parser.add_argument("--input", type=Path, help="Read a local artifact directory without network")
+    parser.add_argument("--artifact-url", help="Public link base for --input")
     parser.add_argument("--url", help="Published nightly artifacts directory URL")
     parser.add_argument("--output", type=Path, help="Result directory; otherwise use nightly date and timestamp")
     modes = parser.add_mutually_exclusive_group()
@@ -486,18 +560,27 @@ def main():
         parser.error("Use --investigation with --render-only")
     if args.without_ai and (args.investigation or args.prepare_investigation):
         parser.error("--without-ai cannot be combined with --investigation or --prepare-investigation")
+    if args.input and (args.url or not args.artifact_url or not args.output):
+        parser.error("--input requires --artifact-url and --output, and cannot use --url")
+    if args.artifact_url and not args.input:
+        parser.error("--artifact-url requires --input")
     try:
         saved_mode = args.render_only or args.prepare_investigation
         url = None
         if saved_mode:
-            if not args.output or args.url:
-                raise ValueError("Saved operations require --output and do not accept --url")
+            if not args.output or args.url or args.input:
+                raise ValueError("Saved operations require --output and do not accept --url or --input")
             output = args.output.expanduser().resolve()
         else:
-            if not args.url:
-                raise ValueError("--url is required for collection")
-            url = validate_url(args.url)
+            if not (args.url or args.input):
+                raise ValueError("--url or --input is required for collection")
+            url = validate_url(args.artifact_url if args.input else args.url)
             output = (args.output or reusable_output(url)).expanduser().resolve()
+            if args.input:
+                root = args.input.expanduser().resolve(strict=True)
+                if output.is_relative_to(root) or root.is_relative_to(output):
+                    raise ValueError("Input and output directories must be separate, without nesting")
+                args.input = root
             output.mkdir(parents=True, exist_ok=True)
         with output_lock(output):
             return analyze(args, output, url)
