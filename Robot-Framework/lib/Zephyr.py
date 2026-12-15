@@ -3,9 +3,12 @@
 
 import os
 import requests
+import urllib3
 from robot.api import logger
 from http import HTTPStatus
 from pathlib import Path
+
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 class ZephyrError(Exception):
     pass
