@@ -1,11 +1,11 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2022-2026 Technology Innovation Institute (TII)
 # SPDX-License-Identifier: Apache-2.0
 
 ############################################################################################################################
 
-# Script for setting Nvidia Orin to recovy mode with Denkovi relay board
-# Script using drcontrol.py for controllin releys to mimic pushing recovery and reset buttons to get device to recovery mode
+# Script for setting Nvidia Orin to recovery mode with Denkovi relay board
+# Script using drcontrol.py for controlling relays to mimic pushing recovery and reset buttons to get device to recovery mode
 
 ############################################################################################################################
 
@@ -23,12 +23,12 @@ help(){
 # Main
 #############
 
-# Check is no arguments given
+# Check if no arguments given
 if [ $# -eq 0 ]; then
     help
 fi
 
-# Check if more than 2 postitional arguments given
+# Check if more than 2 positional arguments given
 if ! [ -z "$3" ]; then
     help
 fi
@@ -48,13 +48,13 @@ while getopts ":hs" opt; do
 done
 
 # "push" Orin buttons to get device on recovery mode using drcontrol.py script
-python3 drcontrol.py -d $2 -r 1 -c on
+drcontrol.py -d "$2" -r 5 -c on
 sleep 3
-python3 drcontrol.py -d $2 -r 2 -c on
+drcontrol.py -d "$2" -r 1 -c on
 sleep 3
-python3 drcontrol.py -d $2 -r 2 -c off
+drcontrol.py -d "$2" -r 1 -c off
 sleep 1
-python3 drcontrol.py -d $2 -r 1 -c off
+drcontrol.py -d "$2" -r 5 -c off
 sleep 3
 
 # Check that device is on recovery mode

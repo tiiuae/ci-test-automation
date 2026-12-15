@@ -49,6 +49,8 @@
         checks.pre-commit = pre-commit-check;
 
         packages = rec {
+          drcontrol = callPythonPackage ./drcontrol/drcontrol.nix { };
+
           robotframework-retryfailed = callPythonPackage ./pkgs/robotframework-retryfailed { };
           robotframework-seriallibrary = callPythonPackage ./pkgs/robotframework-seriallibrary { };
           robotframework-advancedlogging = callPythonPackage ./pkgs/robotframework-advancedlogging { };
@@ -77,6 +79,7 @@
             ffmpeg
             iperf
             sshpass
+            usbutils
 
             (python3.withPackages (
               ps:
@@ -104,7 +107,7 @@
                 KMTronic
               ])
             ))
-          ]) ++ [ robotframework-tidy ] ++ pre-commit-check.enabledPackages;
+          ]) ++ [ robotframework-tidy self.packages.${system}.drcontrol ] ++ pre-commit-check.enabledPackages;
 
           shellHook = pre-commit-check.shellHook + ''
             export PYTHONPATH="${./Robot-Framework}''${PYTHONPATH:+:$PYTHONPATH}"
