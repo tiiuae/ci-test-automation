@@ -41,13 +41,18 @@ Wait For Device Going Offline
     [Teardown]    Log     ${log_message}    console=True
 
 Get Ethernet Interface By Type
-    [Documentation]    Returns ethernet interface filtered by usb or non-usb.
+    [Documentation]    Returns a physical Ethernet interface filtered by usb or non-usb.
     [Arguments]        ${usb}=True
-    IF    ${usb}
-        ${if_name}    Run Command    for i in /sys/class/net/*; do [ "$(cat "$i/type" 2>/dev/null)" = "1" ] || continue; path=$(readlink -f "$i"); echo "$path" | grep -q usb && basename "$i"; done | head -n 1
-    ELSE
-        ${if_name}    Run Command    for i in /sys/class/net/*; do [ "$(cat "$i/type" 2>/dev/null)" = "1" ] || continue; path=$(readlink -f "$i"); echo "$path" | grep -q usb || basename "$i"; done | head -n 1
-    END
+    ${match}    Set Variable If    ${usb}    -q    -qv
+    ${command}    Catenate
+    ...    for i in /sys/class/net/*; do
+    ...    [ -e "$i/device" ] && [ ! -d "$i/wireless" ] || continue;
+    ...    [ "$(cat "$i/type" 2>/dev/null)" = "1" ] || continue;
+    ...    driver=$(readlink "$i/device/driver" 2>/dev/null || true);
+    ...    [ "$(basename "$driver")" != virtio_net ] || continue;
+    ...    path=$(readlink -f "$i");
+    ...    if echo "$path" | grep ${match} usb; then basename "$i"; fi; done | head -n 1
+    ${if_name}    Run Command    ${command}
     ${if_name}    Strip String    ${if_name}
     RETURN        ${if_name}
 
