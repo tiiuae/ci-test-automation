@@ -217,17 +217,17 @@ Start app via GUI
     [Teardown]   Switch to vm   ${GUI_VM}  user=${USER_LOGIN}
 
 Open app menu
-    [Documentation]   Open app menu from the app menu icon
+    [Documentation]   Open app menu and focus its search field
     [Setup]           Switch to vm   ${GUI_VM}  user=${USER_LOGIN}
     Log To Console    Opening app menu
     Press Key(s)       LEFTMETA
     TRY
-        # Search for app menu magnifying glass to identify that the app menu is open
-        Wait Until Keyword Succeeds    10x    0.5s    Verify Image On The Screen   search-neg.png  confidence=0.90
+        # Find the app menu magnifying glass to confirm the menu is open and click it to focus the search field
+        Locate and click  image    search-neg.png    confidence=0.90    iterations=10
     EXCEPT
         Log To Console    App menu did not open, trying again (it might have already been open)
         Locate and click  image  ${APP_MENU_LAUNCHER}  0.95  10
-        Wait Until Keyword Succeeds    10x    0.5s    Verify Image On The Screen   search-neg.png  confidence=0.90
+        Locate and click  image    search-neg.png    confidence=0.90    iterations=10
     END
 
 Close app via GUI
