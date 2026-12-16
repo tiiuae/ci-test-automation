@@ -175,7 +175,7 @@
   "Google Chrome": {
     "display_name": "Google Chrome",
     "VM": "chrome-vm",
-    "process_name": "google-chrome",
+    "process_name": "^[^ ]*/chrome( |$)",
     "app_id": "google-chrome",
     "alternative_title": "Google Chrome",
     "close_button": "window-close-neg.png"
@@ -243,7 +243,7 @@
   "Trusted Browser": {
     "display_name": "Trusted Browser",
     "VM": "business-vm",
-    "process_name": "google-chrome",
+    "process_name": "^[^ ]*/chrome( |$)",
     "app_id": "google-chrome-business",
     "close_button": "window-close-neg.png"
   },
