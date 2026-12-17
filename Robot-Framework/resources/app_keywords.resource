@@ -198,7 +198,12 @@ Start app via GUI
     Check that App is not running in VM   ${app_key}   range=1   before_launch_check=True
 
     Open app menu
-    Type string     ${app_key}[display_name]
+    TRY
+        Wait Until Keyword Succeeds    2x    0.3s    Type and verify app search text    ${app_key}[display_name]
+    EXCEPT    AS    ${error}
+        Press Key(s)    ESC
+        FAIL    ${error}
+    END
 
     # In some cases correct app is not the first one that is listed
     ${menu_result_offset}    Get From Dictionary    ${app_key}    menu_result_offset    default=0
@@ -215,6 +220,29 @@ Start app via GUI
         Check that App is running in VM   ${app_key}   range=10
     END
     [Teardown]   Switch to vm   ${GUI_VM}  user=${USER_LOGIN}
+
+Type and verify app search text
+    [Documentation]    Clear and type the app name; log a missing search text before failing so the caller can retry
+    [Arguments]        ${app_name}
+    Press Key(s)       LEFTCTRL+A
+    Press Key(s)       BACKSPACE
+    Type string        ${app_name}
+    ${text_matches}    Run Keyword And Return Status    Wait Until Keyword Succeeds     3x    0.3s
+    ...                Verify app search text    ${app_name}
+    IF    ${text_matches}    RETURN
+    Timestamp last screenshot
+    ${message}   Set Variable    App Library search field did not show ${app_name} (${TEST_NAME})
+    Log Error    App Library search text not found    ${message}
+    FAIL         ${message}
+
+Verify app search text
+    [Documentation]    Check only the search field in the default 1920x1200 layout
+    [Arguments]        ${app_name}
+    ${screenshot}      Take Remote Screenshot And Download
+    ${cropped}         Crop Image    ${screenshot}    ${GUI_OUTPUT_DIR}/app_search.png
+    ...    left=${800}    top=${82}    right=${1152}    bottom=${110}
+    ${is_visible}    ${_}    Is Text On The Screen    ${cropped}    ${app_name}    precision=85
+    Should Be True   ${is_visible}    App Library search text did not contain '${app_name}'
 
 Open app menu
     [Documentation]   Open app menu and focus its search field
