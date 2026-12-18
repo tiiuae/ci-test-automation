@@ -63,8 +63,7 @@ Get Bootctl Generation Id
             ${entry_id}     Get From List    ${id_match}    0
         END
         ${generation_match}    Run Keyword And Return Status
-        # Generation changed to be optional while we are switching between two outputs
-        ...                 Should Match Regexp    ${line}    ^\\s*version:\\s*(?:Generation\\s+)?${generation}\\b
+        ...                 Should Match Regexp    ${line}    ^\\s*version:\\s*${generation}\\b
         IF    ${generation_match}
             Should Not Be Empty    ${entry_id}    Could not find bootctl id for generation ${generation}
             RETURN    ${entry_id}
