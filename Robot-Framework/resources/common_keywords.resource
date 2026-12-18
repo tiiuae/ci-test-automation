@@ -299,31 +299,39 @@ Get logs by key words
 Run Grafana Query
     [Arguments]      ${query}    ${since}    ${hide_found_data}=${False}    ${sensitive_word}=${EMPTY}
     Set Log Level    NONE
-    ${stdout}    ${stderr}    ${rc}    Run Raw Grafana Query    ${query}    ${since}
+    ${stdout}    ${rc}    Run Raw Grafana Query    ${query}    ${since}
     IF    ${hide_found_data} and '${sensitive_word}' != '${EMPTY}'
         ${stdout}        Replace String    string=${stdout}    search_for=${sensitive_word}    replace_with=<***HIDDEN_SENSITIVE_DATA***>
-        ${stderr}        Replace String    string=${stderr}    search_for=${sensitive_word}    replace_with=<***HIDDEN_SENSITIVE_DATA***>
     END
-    Should Be Equal As Integers    ${rc}    0    Grafana/Loki query failed: ${stderr}
+    Should Be Equal As Integers    ${rc}    0    Grafana/Loki query failed (exit code ${rc})
     ${stdout}        Filter Grafana Query Output    ${stdout}
     Set Log Level    INFO
     RETURN           ${stdout}
 
 Run Raw Grafana Query
     [Arguments]      ${query}    ${since}
-    ${cmd}           Set Variable    logcli query --addr="${GRAFANA_LOGS}" --password="${PASSWORD}" --username="${LOGIN}" --since="${since}" --limit=100 '${query}'
-    ${result}        Run Process    sh    -c    ${cmd}    stdout=PIPE    stderr=PIPE
-    RETURN           ${result.stdout}    ${result.stderr}    ${result.rc}
+    ${previous_log_level}    Set Log Level    NONE
+    TRY
+        ${result}    Run Process    logcli    query    --addr    ${GRAFANA_LOGS}    --username    ${LOKI_QUERY_LOGIN}
+        ...          --password    ${LOKI_QUERY_PASS}    --since    ${since}    --limit    100    ${query}
+        ...          stdout=PIPE    stderr=PIPE
+        ${stdout}    Set Variable    ${result.stdout}
+        ${stdout}    Replace String    string=${stdout}    search_for=${LOKI_QUERY_LOGIN}
+            ...          replace_with=<***HIDDEN_LOKI_CREDENTIAL***>
+        ${stdout}    Replace String    string=${stdout}    search_for=${LOKI_QUERY_PASS}
+            ...          replace_with=<***HIDDEN_LOKI_CREDENTIAL***>
+    EXCEPT
+        FAIL    Grafana/Loki query failed; details hidden to protect credentials.
+    FINALLY
+        Set Log Level    ${previous_log_level}
+    END
+    RETURN           ${stdout}    ${result.rc}
 
 Skip If Grafana Unreachable
     [Arguments]      ${since}=5m
-    Set Log Level    NONE
-    ${query}         Set Variable    {machine="${device_id}"}
-    ${stdout}    ${stderr}    ${rc}    Run Raw Grafana Query    ${query}    ${since}
-    ${grafana_available}    Evaluate    $rc == 0
-    Set Log Level    INFO
-    Skip If          not ${grafana_available}    Grafana/Loki unreachable: ${stderr}
-    Log To Console   Checked grafana server is available
+    ${stdout}    ${rc}    Run Raw Grafana Query    {machine="${device_id}"}   ${since}
+    Skip If    $rc != 0    Grafana/Loki unreachable (query exit code ${rc})
+    Log To Console   Checked that Grafana server is available
 
 Filter Grafana Query Output
     [Arguments]      ${output}

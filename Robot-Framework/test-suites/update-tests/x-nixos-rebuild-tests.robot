@@ -56,7 +56,7 @@ Check file system changes are logged
 
 Check that system logs privilege uses and key events
     [Documentation]         Execute check of ipset list and verify that the command was logged
-    [Tags]                  SP-T281
+    [Tags]                  SP-T281  lab-only
     [Setup]                 Check That Logging Is Working in VM   ${NET_VM}
     Skip If Grafana Unreachable
     Switch to vm              ${NET_VM}

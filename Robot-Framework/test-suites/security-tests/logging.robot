@@ -34,7 +34,7 @@ Wifi password is not revealed in Grafana
 
 User password is not revealed in Grafana
     [Documentation]  Check that logs in Grafana don't contain user's password
-    [Tags]           SP-T457  bat
+    [Tags]           SP-T457  bat  lab-only
     Skip If Grafana Unreachable
     Is password revealed in Grafana    ${USER_LOGIN}    ${USER_PASSWORD}
 

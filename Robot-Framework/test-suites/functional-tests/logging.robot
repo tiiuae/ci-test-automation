@@ -117,7 +117,7 @@ Verify log sealer in admin-vm
 
 Check Grafana logs
     [Documentation]  Check that all virtual machines are sending logs to Grafana
-    [Tags]           SP-T172
+    [Tags]           SP-T172  lab-only
     Switch to vm       ${ADMIN_VM}
     Check Network Availability    8.8.8.8   limit_freq=${False}
     ${id}              Get Actual Device ID
