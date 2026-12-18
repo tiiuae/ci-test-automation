@@ -38,8 +38,69 @@ Verify boot log health
     [Tags]    SP-T518  pre-merge  regression
     Check Boot Log Health
 
+Monitor systemd boot times
+    [Documentation]    Plot host and VM boot phases against history without saving measurements.
+    [Tags]    SP-T544  pre-merge
+    Monitor Systemd Boot Times And Plot    ${False}
+
+Monitor systemd boot times and update baseline
+    [Documentation]    Save host and VM boot phases and plot their history. Deviations only warn.
+    [Tags]    SP-T544  regression
+    Monitor Systemd Boot Times And Plot    ${True}
+
 
 *** Keywords ***
+Monitor Systemd Boot Times And Plot
+    [Arguments]    ${save_history}
+    @{targets}    Get VM list    with_host=${True}
+    @{graphs}    Create List
+    ${host_collected}    Set Variable    ${False}
+    FOR    ${target}    IN    @{targets}
+        TRY
+            Switch to vm    ${target}
+            ${output}    ${rc}    Run Command    LC_ALL=C systemd-analyze time --no-pager
+            ...    return=out,rc    rc_match=skip    timeout=30
+            Should Be Equal As Integers    ${rc}    0
+            ${metrics}    Parse Systemd Boot Times    ${output}
+        EXCEPT
+            Log    Could not collect or parse systemd boot times for ${target}.
+            ...    level=WARN
+            CONTINUE
+        END
+        ${statistics}    Plot Systemd Boot Times    ${target}    ${metrics}    ${save_history}
+        ${graph}    Set Variable    ${PLOT_DIR}${/}${DEVICE}_Systemd Boot Times ${target}.png
+        IF    $target == $HOST
+            ${host_plot_name}    Set Variable    ${DEVICE}_${TEST NAME}_${HOST}.png
+            Move File    ${graph}    ${PLOT_DIR}${/}${host_plot_name}
+            Log    <img src="${REL_PLOT_DIR}${host_plot_name}" alt="Host systemd boot times" width="1600">    HTML
+            ${host_collected}    Set Variable    ${True}
+        ELSE
+            Append To List    ${graphs}    ${graph}
+        END
+        FOR    ${phase}    ${result}    IN    &{statistics}
+            IF    ${result}[flag] > 0
+                Log    ${target} systemd ${phase}: ${result}[measurement]s exceeds the baseline margin.
+                ...    level=WARN
+            END
+        END
+    END
+    Skip If    not $graphs and not $host_collected    No systemd boot time measurements were available.
+    IF    $graphs
+        Create Systemd Boot Time Montage And Move Graphs    @{graphs}
+    END
+
+Create Systemd Boot Time Montage And Move Graphs
+    [Documentation]    Place one VM per column, align phase rows and archive the individual plots.
+    [Arguments]    @{graphs}
+    ${montage_name}    Set Variable    ${DEVICE}_${TEST NAME}.png
+    ${result}    Run Process    montage    @{graphs}    -tile    x1    -geometry    +0+0
+    ...    ${PLOT_DIR}${/}${montage_name}    timeout=120
+    Should Be Equal As Integers    ${result.rc}    0    Could not create systemd boot time montage: ${result.stderr}
+    ${graph_dir}    Set Variable    ${PLOT_DIR}${/}systemd_boot_times${/}${TEST NAME}
+    Create Directory    ${graph_dir}
+    Move Files    @{graphs}    ${graph_dir}
+    Log    <img src="${REL_PLOT_DIR}${montage_name}" alt="Systemd boot times" width="1600">    HTML
+
 Check Boot Time And Plot
     [Arguments]    ${save_history}
     Set Test Variable    ${BOOT_TIME_LIMIT_EXCEEDED}    ${False}

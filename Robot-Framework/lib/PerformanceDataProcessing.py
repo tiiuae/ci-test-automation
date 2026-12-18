@@ -13,6 +13,7 @@ from performance_data.cyclictest import CyclictestProcessor
 from performance_data.networking_speed import NetworkingSpeedProcessor
 from performance_data.plotting_helpers import generate_ballooning_graph_plot
 from performance_data.stats import PerformanceStatistics
+from performance_data.systemd_boot_time import SystemdBootTimeProcessor
 from performance_data.vm_memory import VmMemoryProcessor
 from BootHealth import BootHealth
 
@@ -30,6 +31,7 @@ class PerformanceDataProcessing:
         self.benchmarks = BenchmarkProcessor(self)
         self.vm_benchmarks = VmBenchmarkProcessor(self)
         self.boot_time = BootTimeProcessor(self)
+        self.systemd_boot_time = SystemdBootTimeProcessor(self)
         self.csv_store = PerformanceCsvStore(self)
         self.stats = PerformanceStatistics(self)
         self.cyclictest = CyclictestProcessor(self)
@@ -210,6 +212,14 @@ class PerformanceDataProcessing:
     def save_boot_time_data_and_plot(self, test_name, boot_data, absolute_limit=None):
         self.csv_store.write_test_data_to_csv(test_name, boot_data)
         return self.boot_time.read_bootime_csv_and_plot(test_name, absolute_limit)
+
+    @keyword
+    def parse_systemd_boot_times(self, output):
+        return self.systemd_boot_time.parse_boot_times(output)
+
+    @keyword
+    def plot_systemd_boot_times(self, target, metrics, save_history=False):
+        return self.systemd_boot_time.plot_boot_times(target, metrics, save_history)
 
     @keyword("Find Saved Serial Log")
     def find_saved_serial_log(self, directory, build_id, minimum_lines=200):

@@ -73,6 +73,10 @@ class PerformanceStatistics:
     ):
         if deviations is None:
             deviations = []
+        minimum_margin_seconds = None
+        if isinstance(threshold, dict):
+            minimum_margin_seconds = threshold.get('minimum_margin_seconds')
+            threshold = threshold['threshold']
 
         flag = 0
         baseline_end = 0
@@ -94,7 +98,7 @@ class PerformanceStatistics:
             data_sum = 0
             baseline_values = 0
             for i in range(baseline_start, len(data_column) - 1 - abs(deviations_in_row)):
-                if not data_column[i] < self.processing.low_limit:
+                if data_column[i] >= low_limit:
                     baseline_values += 1
                     data_sum = (data_column[i] - mean) ** 2 + data_sum
                     baseline_end = i
@@ -116,8 +120,11 @@ class PerformanceStatistics:
                     return
                 threshold = self.truncate([threshold_float], 3)[0]
 
-                if threshold < 0.001:
+                if threshold < 0.001 and minimum_margin_seconds is None:
                     threshold = last_measurement
+
+            if minimum_margin_seconds is not None:
+                threshold = max(threshold, minimum_margin_seconds)
 
             d = [0, 0]
             d[0] = last_measurement - mean
