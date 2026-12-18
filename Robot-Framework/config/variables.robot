@@ -19,6 +19,8 @@ ${JOB}                    ${EMPTY}
 ${NATIVE_BUILD}           ${True}
 ${FLEETDM_ENROLL_SECRET}  ${EMPTY}
 ${FLEETDM_API_TOKEN}      ${EMPTY}
+${LOKI_QUERY_LOGIN}       ${EMPTY}
+${LOKI_QUERY_PASS}        ${EMPTY}
 ${USER_LOGIN}             ${EMPTY}
 ${USER_PASSWORD}          ${EMPTY}
 ${LOGIN}                  ghaf
@@ -120,6 +122,10 @@ Set Variables
     IF  $result.stdout != '${EMPTY}'
         Set Global Variable        ${PASSWORD}         ${result.stdout}
     END
+    ${result}    Run Process    sh    -c    cat /run/secrets/loki-query-login    shell=true
+    Set Global Variable    ${LOKI_QUERY_LOGIN}    ${result.stdout}
+    ${result}    Run Process    sh    -c    cat /run/secrets/loki-query-pass    shell=true
+    Set Global Variable    ${LOKI_QUERY_PASS}    ${result.stdout}
     ${result} 	Run Process    sh    -c    cat /run/secrets/switch-token   shell=true
     Set Global Variable        ${SWITCH_TOKEN}     ${result.stdout}
     ${result} 	Run Process    sh    -c    cat /run/secrets/switch-secret  shell=true
