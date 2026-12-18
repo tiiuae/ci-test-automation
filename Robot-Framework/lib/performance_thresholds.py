@@ -47,6 +47,10 @@ thresholds = {
         'response_to_ping': 10,
         'time_to_desktop': 12
     },
+    'systemd_boot_time': {
+        'threshold': "20%",
+        'minimum_margin_seconds': 2,
+    },
     'iperf': "40%",
     'cpu_isolation': 7,
     'fileio_isolation': 10,
