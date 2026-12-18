@@ -39,15 +39,12 @@ App Store Test Teardown
     IF   ${availability}    Kill app and Uninstall in App Store   ${app_key}
     Switch to vm            ${GUI_VM}  user=${USER_LOGIN}
     Run Keyword If Test Passed    Remove Captured Screenshots
-    [Teardown]    App Store Recording Teardown    ${KEYWORD_STATUS}    ${TEST_STATUS}    ${TEST_NAME}
+    [Teardown]    App Store Recording Teardown    ${KEYWORD_STATUS}    ${TEST_STATUS}
 
 App Store Recording Teardown
-    [Arguments]    ${keyword_status}    ${test_status}    ${test_name}
-    IF    $keyword_status == 'FAIL' or $test_status == 'FAIL'
-        GUI App Test Teardown    FAIL    ${test_name}
-    ELSE
-        GUI App Test Teardown    ${test_status}    ${test_name}
-    END
+    [Arguments]    ${keyword_status}    ${test_status}
+    ${status}   Set Variable If   $keyword_status == 'FAIL'    FAIL    ${test_status}
+    GUI App Test Teardown   ${status}
 
 Install and Launch App Store app
     [Documentation]   Install app from App Store and launch it from the app menu

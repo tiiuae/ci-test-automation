@@ -11,6 +11,9 @@ Resource            ../../resources/gui.resource
 Resource            ../../resources/setup_keywords.resource
 Resource            ../../resources/ssh_keywords.resource
 
+Test Setup          GUI App Test Setup
+Test Teardown       GUI App Test Teardown
+
 Test Tags           gui-security  lenovo-x1  darter-pro
 
 
@@ -19,7 +22,7 @@ Check Access List In Trusted Browser
     [Tags]        SP-T362
     [Template]    Check Access List In Trusted Browser Template
     [Timeout]     15 minutes
-    [Setup]       Run Keywords   Start screen recording   AND   Collect whitelist debug logs
+    [Setup]       Run Keywords   GUI App Test Setup   AND   Collect whitelist debug logs
     # Pages outside access list shouldn't be available via Trusted Browser. Http and https have different errors
     https://yle.fi                          text_to_find=This site can’t be reached     precision_percent=90
     http://yle.fi                           text_to_find=Access Denied
@@ -36,8 +39,6 @@ Check Access List In Trusted Browser
     https://www.tii.ae/                     text_to_find=Innovation
     https://hcm22.sapsf.com                 text_to_find=SAP SuccessFactors
     https://jira.atlassian.com              text_to_find=Jira Software
-    [Teardown]    Run keywords      Switch to vm            ${GUI_VM}  user=${USER_LOGIN}        AND
-    ...                             Stop screen recording   ${TEST_STATUS}   ${TEST_NAME}
 
 Verify Gala is loaded
     [Tags]            SP-T108
@@ -64,7 +65,6 @@ Account lockout after failed GUI login
     ...                 Remove account from the lock list and log back in with the correct password.
     [Tags]              SP-T267  lab-only
     [Timeout]           10 minutes
-    [Setup]             Start screen recording
     Skip If    ${DISABLE_LOGOUT}    This test can't run when logging out is disabled
     Set Test Variable    ${FAILLOCK_COUNT_OFFSET}    False
     Log out and verify
@@ -147,7 +147,6 @@ Collect whitelist debug logs
 Launch business app and verify it loads
     [Documentation]   Open ${app}[display_name] and wait for it to load
     [Arguments]       ${app}    ${expected}
-    [Setup]           GUI App Test Setup
     Start app via GUI   ${app}
     IF    $app == $Gala
         Verify Gala sign in arrow load time   image_name=${expected}
@@ -155,9 +154,7 @@ Launch business app and verify it loads
         Verify text is on the screen with page reload   ${expected}
     END
     Close app via GUI    ${app}
-    [Teardown]    Run Keywords    Kill App in VM   ${app}   status=${KEYWORD_STATUS}   require_exists=False
-    ...                    AND    Switch to vm   ${GUI_VM}   user=${USER_LOGIN}
-    ...                    AND    GUI App Test Teardown   ${KEYWORD_STATUS}   ${TEST_NAME}
+    [Teardown]    Kill App in VM   ${app}   status=${KEYWORD_STATUS}   require_exists=False
 
 Verify Gala sign in arrow load time
     [Arguments]    ${expected_max_seconds}=10    ${timeout_seconds}=60    ${image_name}=gala_signin_arrow.png
@@ -171,13 +168,12 @@ Verify Gala sign in arrow load time
     END
     Log    Gala sign in arrow appeared in approximately ${elapsed} seconds.    console=True
     IF    ${elapsed} > ${expected_max_seconds}
-        Log Error    Slow Gala    Gala took ${elapsed} seconds to open
-        SKIP    Known Issue: SSRCSP-8855 (Gala page loaded in approximately ${elapsed} seconds, expected less than ${expected_max_seconds} seconds.)
+        FAIL   Gala page loaded in approximately ${elapsed} seconds, expected less than ${expected_max_seconds} seconds.
     END
 
 Account lockout Teardown
     Unlock account and login
-    Stop screen recording   ${TEST_STATUS}   ${TEST_NAME}
+    GUI App Test Teardown
     Soft Reboot Device And Connect
     IF    $TEST_STATUS == 'FAIL' and ('Faillock count is wrong' in $TEST_MESSAGE or 'did not occur' in $TEST_MESSAGE)
         Log Error    Faillock failure   Account lockout after failed GUI login failed: ${TEST_MESSAGE}

@@ -8,8 +8,8 @@ Documentation       Tests for GUI session and application state persistence
 Resource            ../../resources/app_keywords.resource
 Resource            ../../resources/gui.resource
 
-Test Setup          Start screen recording
-Test Teardown       Stop screen recording   ${TEST_STATUS}   ${TEST_NAME}
+Test Setup          GUI App Test Setup
+Test Teardown       GUI App Test Teardown
 
 Test Tags           gui-session  lenovo-x1  darter-pro
 
@@ -27,8 +27,7 @@ Change workspace with app open
     Change workspace    1
     Verify app window visibility   ${COSMIC Text Editor}    attempts=2x
     [Teardown]    Run Keywords    Kill App in VM        ${COSMIC Text Editor}
-    ...           AND             Switch to vm          ${GUI_VM}    user=${USER_LOGIN}
-    ...           AND             Stop screen recording    ${TEST_STATUS}    ${TEST_NAME}
+    ...           AND             GUI App Test Teardown
 
 
 *** Keywords ***

@@ -159,8 +159,7 @@ Suspend and wake up from lock screen
 GUI Power Test Setup
     ${gui_power_log_since}    BuiltIn.Get Time   epoch
     Set Test Variable         ${gui_power_log_since}
-    Switch to vm    ${GUI_VM}   user=${USER_LOGIN}
-    Start screen recording
+    GUI App Test Setup
 
 GUI Power Test Teardown
     Stop Suspend Diagnostics
@@ -173,8 +172,7 @@ GUI Power Test Teardown
             Save screen recording   ${TEST_STATUS}   ${TEST_NAME}
         END
     ELSE
-        Switch to vm    ${GUI_VM}   user=${USER_LOGIN}
-        Stop screen recording   ${TEST_STATUS}   ${TEST_NAME}
+        GUI App Test Teardown
     END
 
 Skip If Gui-vm Timed Out On Previous Boot

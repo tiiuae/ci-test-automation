@@ -21,7 +21,7 @@ ${ORIGINAL_KEYBOARD}    /tmp/xkb_config_${USER_LOGIN}.bak
 Complete Initial Setup
     [Documentation]   Complete ${Cosmic Initial Setup}[display_name]
     [Tags]    SP-T508
-    [Setup]      Run Keywords   Start screen recording
+    [Setup]      Run Keywords   GUI App Test Setup
     ...                   AND   Open Initial Setup
     ...                   AND   Save original values
 
@@ -45,7 +45,7 @@ Complete Initial Setup
     ...                   AND   Kill Initial Setup
     ...                   AND   Restore original values
     ...                   AND   Restore original cosmic config if test failed
-    ...                   AND   Stop screen recording   ${TEST_STATUS}   ${TEST_NAME}
+    ...                   AND   GUI App Test Teardown
 
 
 *** Keywords ***

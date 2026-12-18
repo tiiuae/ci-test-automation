@@ -26,17 +26,12 @@ GUI App Test Setup
     Start screen recording
 
 GUI App Test Teardown
-    [Arguments]    ${test_status}    ${test_name}
-    Stop screen recording    ${test_status}    ${test_name}
-    IF    $test_status == 'FAIL'
-        Switch to vm    ${GUI_VM}    user=${USER_LOGIN}
-        # "|| true" makes sure that the command won't fail even when there are no matches
-        ${journal}    Run Command   journalctl --since '@${GUI_TEST_START_TIME}' --no-pager | grep waypipe || true
-        IF    'waypipe-secctx-' in $journal and 'ECONNREFUSED' in $journal
-            Log Error    Waypipe socket    Waypipe security-context socket connection refused in ${TEST_NAME} (SSRCSP-9093)
-            SKIP    Known issue: SSRCSP-9093 (Waypipe security-context socket connection refused)
-        END
+    [Arguments]    ${test_status}=${TEST_STATUS}    ${test_name}=${TEST_NAME}
+    Switch to vm    ${GUI_VM}    user=${USER_LOGIN}
+    IF    $test_status != 'PASS'
+        Run Command    journalctl --since "@${GUI_TEST_START_TIME}" --no-pager
     END
+    Stop screen recording    ${test_status}    ${test_name}
 
 App Launch Test Template
     [Arguments]   ${app_key}
