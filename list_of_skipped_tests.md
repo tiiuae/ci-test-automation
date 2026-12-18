@@ -5,20 +5,17 @@
 | DATE SET   | TEST CASE                                             | TICKET / Additional Data                                                | Error Log Context      |
 | ---------- | ----------------------------------------------------- | ----------------------------------------------------------------------- | ---------------------- |
 | 14.12.2026 | Check Grafana log forwarding after disconnected state | SSRCSP-8202                                                             | Rate limit             |
-| 14.12.2026 | Start COSMIC Settings via GUI (storeDisk)             | SSRCSP-9414                                                             | StoreDisk Settings     |
-| 04.12.2026 | Closing Window Header Follows Focus                   | SSRCSP-9281                                                             |                        |
+| 04.12.2026 | Closing Window Header Follows Focus                   | SSRCSP-9281                                                             | (Fails every time)     |
 | 02.12.2026 | Log in after reboot (storeDisk)                       | SSRCSP-9328                                                             | StoreDisk login        |
 | 02.12.2026 | Reboot from power menu (Darter)                       | Skip if SwitchBot retry delay alone explains exceeding the reboot limit | SwitchBot retry delay  |
 | 01.12.2026 | Account lockout after failed GUI login                | SSRCSP-9341                                                             | Faillock failure       |
-| 27.11.2026 | New Window Header Follows Focus                       | SSRCSP-9281                                                             |                        |
+| 27.11.2026 | New Window Header Follows Focus                       | SSRCSP-9281                                                             | (Fails every time)     |
 | 23.11.2026 | Check Grafana logs                                    | SSRCSP-8202                                                             | Rate limit             |
 | 18.11.2026 | Check device id (AGX)                                 | SSRCSP-9287                                                             | AGX Device ID          |
 | 18.11.2026 | Check net-vm hostname (AGX)                           | SSRCSP-9287                                                             | AGX Hostname           |
 | 13.11.2026 | Non-gui app tests (storeDisk)                         | SSRCSP-9250                                                             | StoreDisk app window   |
 | 11.11.2026 | Reboot / Shutdown from power menu                     | SSRCSP-9231                                                             | Gui-vm timeout         |
 | 09.11.2026 | Verify brightness persisted                           | SSRCSP-9214                                                             | Brightness persistence |
-| 19.10.2026 | GUI App tests                                         | SSRCSP-9093                                                             | Waypipe socket         |
-| 26.08.2026 | Verify Gala is loaded                                 | SSRCSP-8855                                                             | Slow Gala              |
 | 20.07.2026 | nvpmodel check test (Orins)                           | SSRCSP-8712                                                             | (Fails every time)     |
 | 11.02.2026 | Check device id (storeDisk)                           | SSRCSP-7997                                                             | (Fails every time)     |
 | 11.02.2026 | Check net-vm hostname (storeDisk)                     | SSRCSP-7997                                                             | (Fails every time)     |

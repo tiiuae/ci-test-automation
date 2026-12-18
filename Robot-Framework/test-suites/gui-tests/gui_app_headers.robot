@@ -8,7 +8,7 @@ Documentation       Tests for GUI application headers state
 Resource            ../../resources/app_keywords.resource
 Resource            ../../resources/gui.resource
 
-Test Setup          Start screen recording
+Test Setup          GUI App Test Setup
 
 Test Tags           gui-app-headers  lenovo-x1  darter-pro
 
@@ -109,8 +109,7 @@ Teardown Window Header
     Kill App in VM    ${Gala}             status=PASS    require_exists=False
 
     Run Keyword If Test Passed  Remove Captured Screenshots
-    Switch to vm    ${GUI_VM}    user=${USER_LOGIN}
-    GUI App Test Teardown   ${TEST_STATUS}   ${TEST_NAME}
+    GUI App Test Teardown
     IF    $test_status == 'FAIL' and 'Header state' in $TEST_MESSAGE
         SKIP    Known issue: SSRCSP-9281 (App title bars do not update their active/inactive appearance)
     END

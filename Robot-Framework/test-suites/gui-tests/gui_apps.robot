@@ -9,7 +9,7 @@ Resource            ../../resources/app_keywords.resource
 Resource            ../../resources/gui.resource
 
 Test Setup          GUI App Test Setup
-Test Teardown       GUI App Test Teardown   ${TEST_STATUS}   ${TEST_NAME}
+Test Teardown       GUI App Test Teardown
 
 Test Tags           gui-apps  lenovo-x1  darter-pro
 
@@ -29,7 +29,7 @@ Check that fingerprint reader is available
         Fail    Unsupported device type: ${DEVICE_TYPE}
     END
     [Teardown]    Run Keywords    Kill App in VM    ${Fingerprints}    require_exists=False
-    ...    AND    GUI App Test Teardown    ${TEST_STATUS}    ${TEST_NAME}
+    ...    AND    GUI App Test Teardown
 
 Create and save text file from COSMIC Text Editor via GUI
     [Documentation]   Create a new document in ${COSMIC Text Editor}[display_name], save it to Shares and verify the file was created
@@ -49,7 +49,7 @@ Create and save text file from COSMIC Text Editor via GUI
     [Teardown]   Run Keywords   Kill App in VM   ${COSMIC Text Editor}   require_exists=False
     ...    AND   Switch to vm            ${GUI_VM}        user=${USER_LOGIN}
     ...    AND   Remove file by name     ${file_name}
-    ...    AND   GUI App Test Teardown   ${TEST_STATUS}   ${TEST_NAME}
+    ...    AND   GUI App Test Teardown
 
 Copy and paste text between VMs
     [Documentation]   Copy text in ${COSMIC Text Editor}[display_name] and paste it into ${Trusted Browser}[display_name]
@@ -62,8 +62,7 @@ Copy and paste text between VMs
     Paste clipboard text and verify     ${clipboard_text}
     [Teardown]    Run Keywords    Kill App in VM   ${Trusted Browser}
     ...           AND             Kill App in VM   ${COSMIC Text Editor}
-    ...           AND             Switch to vm     ${GUI_VM}        user=${USER_LOGIN}
-    ...           AND             GUI App Test Teardown   ${TEST_STATUS}   ${TEST_NAME}
+    ...           AND             GUI App Test Teardown
 
 Open an app from the dock
     [Documentation]   Open Zoom, minimize its window, verify it is hidden, then restore it from dock and compare coordinates.
@@ -76,7 +75,7 @@ Open an app from the dock
     Wait for Zoom icon coordinates to change and restore window    ${zoom_before_x}    ${zoom_before_y}
     Verify Zoom window restored to baseline    ${zoom_window_coords}    ${zoom_anchor_coords}
     [Teardown]   Run Keywords    Kill App in VM   ${Zoom}
-    ...    AND   Switch to vm    ${GUI_VM}  user=${USER_LOGIN}    AND    GUI App Test Teardown   ${TEST_STATUS}   ${TEST_NAME}
+    ...    AND   GUI App Test Teardown
 
 Maximize and restore window
     [Documentation]   Open Zoom, maximize its window, verify it, then restore it and compare coordinates.
@@ -88,7 +87,7 @@ Maximize and restore window
     Locate and click maximize/restore window button   ${Zoom}
     Verify Zoom window restored to baseline    ${zoom_window_coords}    ${zoom_anchor_coords}
     [Teardown]   Run Keywords    Kill App in VM   ${Zoom}
-    ...    AND   Switch to vm    ${GUI_VM}  user=${USER_LOGIN}    AND    GUI App Test Teardown   ${TEST_STATUS}   ${TEST_NAME}
+    ...    AND   GUI App Test Teardown
 
 Trusted Browser opens blocked page in normal browser
     [Documentation]    Open blocked Yle in ${Trusted Browser}[display_name], then open it in ${Google Chrome}[display_name].
@@ -99,7 +98,7 @@ Trusted Browser opens blocked page in normal browser
     Verify page opened in normal browser
     [Teardown]   Run Keywords    Kill App in VM   ${Google Chrome}   require_exists=False
     ...    AND   Kill App in VM   ${Trusted Browser}   require_exists=False
-    ...    AND   Switch to vm    ${GUI_VM}  user=${USER_LOGIN}    AND    GUI App Test Teardown   ${TEST_STATUS}   ${TEST_NAME}
+    ...    AND   GUI App Test Teardown
 
 Ghaf Control Panel shows device information
     [Documentation]    Open Ghaf Control Panel 'About' page and verify device information matches system data.
@@ -122,7 +121,7 @@ Take a screenshot via Print Screen
     Verify Saved Screenshot Contains Text    ${screenshot}    Screenshots
     [Teardown]   Run Keywords   Run Keyword If    $screenshot    Remove file    ${screenshot}
     ...    AND   Kill App in VM   ${COSMIC Files}
-    ...    AND   GUI App Test Teardown   ${TEST_STATUS}   ${TEST_NAME}
+    ...    AND   GUI App Test Teardown
 
 Record screen with keyboard shortcut
     [Documentation]   Start and stop screen recording with Ctrl+Shift+Alt+R, then verify the recorded video is visible in Videos
@@ -199,8 +198,7 @@ Verify Device Information
 
 Ghaf Control Panel Test Teardown
     Kill App in VM                 ${Ghaf Control Panel}    require_exists=False
-    Switch to vm                   ${GUI_VM}    user=${USER_LOGIN}
-    GUI App Test Teardown          ${TEST_STATUS}   ${TEST_NAME}
+    GUI App Test Teardown
     Run Keyword If Test Passed    Remove Captured Screenshots
 
 Check Device Information Field
@@ -382,8 +380,7 @@ Unsafe Share GUI Image Test Teardown
     Switch to vm      ${BUSINESS_VM}
     Remove file       /home/appuser/'Unsafe share'/${file_name}    sudo=True    rc_match=skip
     Kill App in VM    ${Trusted Browser}    require_exists=False
-    Switch to vm      ${GUI_VM}    user=${USER_LOGIN}
-    GUI App Test Teardown   ${TEST_STATUS}   ${TEST_NAME}
+    GUI App Test Teardown
 
 Copy text to clipboard
     [Arguments]    ${text}

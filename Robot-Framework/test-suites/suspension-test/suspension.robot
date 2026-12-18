@@ -107,7 +107,7 @@ Suspend and wake up with apps running
 
 *** Keywords ***
 Test setup
-    Start screen recording
+    GUI App Test Setup
     Enable automatic suspension
     Save max brightness
     Set display to max brightness
@@ -119,8 +119,7 @@ Test teardown
     IF  $TEST_STATUS!='PASS'
         Hard Reboot Device And Connect
     END
-    Switch to vm   ${GUI_VM}   user=${USER_LOGIN}
-    Stop screen recording   ${TEST_STATUS}   ${TEST_NAME}
+    GUI App Test Teardown
 
 App suspension test teardown
     Stop Suspend Diagnostics
@@ -133,8 +132,7 @@ App suspension test teardown
         Kill App in VM    ${Gala}             status=PASS    require_exists=False
         Kill App in VM    ${COSMIC Files}     status=PASS    require_exists=False
     END
-    Switch to vm    ${GUI_VM}    user=${USER_LOGIN}
-    GUI App Test Teardown    ${TEST_STATUS}    ${TEST_NAME}
+    GUI App Test Teardown
     Run Keyword If Test Passed    Remove Captured Screenshots
 
 Save max brightness

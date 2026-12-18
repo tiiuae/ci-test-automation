@@ -9,6 +9,9 @@ Resource            ../../resources/gui-vm_keywords.resource
 Resource            ../../resources/gui.resource
 Resource            ../../resources/wifi_keywords.resource
 
+Test Setup          GUI App Test Setup
+Test Teardown       GUI App Test Teardown
+
 Test Tags           gui-settings  lenovo-x1  darter-pro
 
 
@@ -38,7 +41,7 @@ Check on-screen keyboard when selecting a text field via GUI
     ...    AND    Kill App in VM          ${COSMIC Settings}    require_exists=False
     ...    AND    Reset on-screen keyboard setting    ime_activation
     ...    AND    Remove file by name     on_screen_keyboard_test.txt
-    ...    AND    Stop screen recording   ${TEST_STATUS}    ${TEST_NAME}
+    ...    AND    GUI App Test Teardown
 
 Check always show on-screen keyboard via GUI
     [Documentation]    Show OSK without selecting a text field, then disable the option and verify it disappears.
@@ -53,13 +56,12 @@ Check always show on-screen keyboard via GUI
     Close app via GUI    ${COSMIC Settings}
     [Teardown]    Run Keywords    Kill App in VM     ${COSMIC Settings}    require_exists=False
     ...    AND    Reset on-screen keyboard setting   always_shown
-    ...    AND    Stop screen recording              ${TEST_STATUS}    ${TEST_NAME}
+    ...    AND    GUI App Test Teardown
 
 Verify hardware and operating system information in Cosmic Settings
     [Documentation]   Open the About page and compare its hardware and OS information with command-line values.
     ...               Check hardware identity on the host and OS, CPU and memory in GUI VM.
     [Tags]            SP-T530
-    [Setup]           Start screen recording
     ${screenshot_path}    ${_}    Capture Action Changes    Open COSMIC About page
     Verify COSMIC About information    ${screenshot_path}
     [Teardown]    COSMIC About Test Teardown
@@ -85,13 +87,12 @@ Connect to known Wi-Fi in Cosmic Settings
     ...    AND    Switch to vm      ${NET_VM}
     ...    AND    Run Command       nmcli radio wifi on    sudo=True
     ...    AND    Kill App in VM    ${COSMIC Settings}    require_exists=False
-    ...    AND    Switch to vm      ${GUI_VM}    user=${USER_LOGIN}
-    ...    AND    Stop screen recording    ${TEST_STATUS}    ${TEST_NAME}
+    ...    AND    GUI App Test Teardown
 
 Change timezone in settings
     [Documentation]   Open COSMIC Settings app and change timezone
     [Tags]            SP-T136
-    [Setup]           Run Keywords   Start screen recording   AND  Save original timezone
+    [Setup]           Run Keywords   GUI App Test Setup   AND  Save original timezone
     Set timezone      UTC
     Search in COSMIC Settings   zone
     Tab and enter     tabs=5
@@ -104,7 +105,7 @@ Change timezone in settings
     [Teardown]   Run Keywords   Set timezone   ${ORIGINAL_TIMEZONE}
     ...          AND   Move cursor to corner
     ...          AND   Kill App in VM          ${COSMIC Settings}
-    ...          AND   Stop screen recording   ${TEST_STATUS}   ${TEST_NAME}
+    ...          AND   GUI App Test Teardown
 
 
 *** Keywords ***
@@ -176,14 +177,13 @@ Check COSMIC About hardware model
 
 COSMIC About Test Teardown
     Kill App in VM    ${COSMIC Settings}    require_exists=False
-    Switch to vm    ${GUI_VM}    user=${USER_LOGIN}
-    Stop screen recording    ${TEST_STATUS}    ${TEST_NAME}
+    GUI App Test Teardown
     Run Keyword If Test Passed    Remove Captured Screenshots
 
 Prepare known Wi-Fi GUI test
     [Documentation]    Start screen recording and prepare a disconnected known network
     ...    (Known Networks avoids relying on the search field, which disappears below 15 detected networks)
-    Start screen recording
+    GUI App Test Setup
     Switch to vm    ${NET_VM}
     # Start with Wi-Fi off so the test explicitly enables it through the GUI.
     Run Command    nmcli radio wifi off    sudo=True
@@ -251,7 +251,7 @@ Save original timezone
     Set Suite Variable    ${ORIGINAL_TIMEZONE}   ${timezone}
 
 On-screen keyboard test setup
-    Start screen recording
+    GUI App Test Setup
     Reset on-screen keyboard setting    always_shown
     Reset on-screen keyboard setting    ime_activation
 
