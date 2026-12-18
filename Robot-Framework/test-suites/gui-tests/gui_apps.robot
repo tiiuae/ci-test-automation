@@ -190,7 +190,7 @@ Verify Device Information
     ${device_info_failures}         Create List
     Set Test Variable   ${device_info_failures}
 
-    Check Device Information Field    ${screenshot_path}       Ghaf Version       ${ghaf_version}     scale=3    tesseract_config=--psm 11 -c load_system_dawg=0 -c load_freq_dawg=0
+    Check Device Information Field    ${screenshot_path}       Ghaf Version       ${ghaf_version}     tesseract_config=--psm 11 -c load_system_dawg=0 -c load_freq_dawg=0
     Check Device Information Field    ${screenshot_path}       Device ID          ${device_id}        scale=3    precision_percent=90
     Check Device Information Field    ${screenshot_path}       Secure Boot        ${secure_boot}
     Check Device Information Field    ${screenshot_path}       Disk Encryption    ${disk_encryption}
