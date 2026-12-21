@@ -31,15 +31,16 @@
 
 ## Workarounds
 
-| DATE SET   | TEST CASE / KEYWORD                      | TICKET / Additional Data                                                                               | Error Log Context       |
-| ---------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------ | ----------------------- |
-| 17.12.2026 | Start app via GUI                        | Retry search input once if OCR of the search field does not match the requested app name               | App Library search text not found |
-| 10.12.2026 | Start Suspend Diagnostics                | Capture UART with kernel INFO messages to investigate intermittent Darter Pro Prod suspend failures    |                         |
-| 11.11.2026 | Hard Reboot Device And Connect           | Press ON twice if laptop did not boot after first press                                                | ON pressed twice        |
-| 16.10.2026 | Try To Recover SSH Connection Via Serial | In Check If Device Is Available restart net-vm if only serial is available after reboot                | SSH recovery            |
-| 04.09.2026 | Account lockout after failed GUI login   | Tolerate one missed faillock increment                                                                 | Account lockout         |
-| 27.08.2026 | VM memory usage snapshot                 | Orin AGX ghaf-host has 0 total swap memory. Ignore swap low limit check in this case.                  |                         |
-| 17.07.2026 | Log out with loginctl                    | Log out all testuser sessions if the are many on seat (controlling the screen) (probably a Cosmic bug) | Multiple sessions       |
-| 30.06.2026 | Unlock account and login                 | Try to login twice after unlocking, first login after unlocking the account fails                      |                         |
-| 22.06.2026 | Set RTC time                             | SSRCSP-8622, separate command for Lenovo X1                                                            |                         |
-| 29.01.2026 | Reboot Orin if ssh connection dropped    | This keyword is a workaround for the SSH connection dropping on Orin, reboots and connect again        | Orin connection dropped |
+| DATE SET   | TEST CASE / KEYWORD                                   | TICKET / Additional Data                                                                               | Error Log Context                 |
+| ---------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------- |
+| 21.12.2026 | Check Grafana log forwarding after disconnected state | Capture UART to find out why Orin boot fails sometimes                                                 |
+| 17.12.2026 | Start app via GUI                                     | Retry search input once if OCR of the search field does not match the requested app name               | App Library search text not found |
+| 10.12.2026 | Start Suspend Diagnostics                             | Capture UART with kernel INFO messages to investigate intermittent Darter Pro Prod suspend failures    |                                   |
+| 11.11.2026 | Hard Reboot Device And Connect                        | Press ON twice if laptop did not boot after first press                                                | ON pressed twice                  |
+| 16.10.2026 | Try To Recover SSH Connection Via Serial              | In Check If Device Is Available restart net-vm if only serial is available after reboot                | SSH recovery                      |
+| 04.09.2026 | Account lockout after failed GUI login                | Tolerate one missed faillock increment                                                                 | Account lockout                   |
+| 27.08.2026 | VM memory usage snapshot                              | Orin AGX ghaf-host has 0 total swap memory. Ignore swap low limit check in this case.                  |                                   |
+| 17.07.2026 | Log out with loginctl                                 | Log out all testuser sessions if the are many on seat (controlling the screen) (probably a Cosmic bug) | Multiple sessions                 |
+| 30.06.2026 | Unlock account and login                              | Try to login twice after unlocking, first login after unlocking the account fails                      |                                   |
+| 22.06.2026 | Set RTC time                                          | SSRCSP-8622, separate command for Lenovo X1                                                            |                                   |
+| 29.01.2026 | Reboot Orin if ssh connection dropped                 | This keyword is a workaround for the SSH connection dropping on Orin, reboots and connect again        | Orin connection dropped           |
