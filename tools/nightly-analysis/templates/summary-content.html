@@ -1,0 +1,116 @@
+{# SPDX-FileCopyrightText: 2026 TII (SSRC) and the Ghaf contributors
+   SPDX-License-Identifier: Apache-2.0 #}
+{% from 'macros.html' import hardware_outcome, notice, failure_errors, test_link,
+   shared_symptoms, robot_diagnostics with context %}
+{% if package %}
+<h2>Nightly analyzer summary{% if build %} — #{{ build }}{% else %} · {{ date }}{% endif %}</h2>
+<p>{% if nightly_url %}{{ link(nightly_url, 'Jenkins nightly #' ~ build) }} · {% endif %}
+{{ link(report.source_url, 'Published artifacts') }}</p>
+<p>Ghaf revision{{ 's' if ghaf_revisions|length > 1 else '' }}:
+{% for revision in ghaf_revisions %}
+{{ link('https://github.com/tiiuae/ghaf/commit/' ~ revision, revision[:12]) }}{{ ', ' if not loop.last else '' }}
+{% else %}Unknown{% endfor %}</p>
+<p><strong>Recorded results: {{ report.counts.get('PASS', 0) }} PASS · {{ report.counts.get('FAIL', 0) }} FAIL ·
+{{ report.counts.get('SKIP', 0) }} SKIP{% if report.counts.get('NOT RUN') %}
+ · {{ report.counts['NOT RUN'] }} NOT RUN{% endif %}</strong></p>
+{% else %}
+<p><strong>Nightly {{ date }}</strong></p>
+{% endif %}
+{{ shared_symptoms() }}
+{{ robot_diagnostics() }}
+{% for target in missing %}
+<p><strong>{{ target.name }}</strong>: {{ target.not_run_reason }} · {{ link(target.url, 'Artifacts') }}</p>
+{% endfor %}
+{% set visible = configurations|selectattr('show_summary')|list %}
+{% for configuration in visible %}
+{% set run = configuration.run %}
+{% if package %}
+<h3><strong>{{ configuration.title }}</strong> · {{ link(run.metadata.get('job', {}).get('url', ''), 'HW build') }}</h3>
+<p>Target: {{ configuration.target.name }}</p>
+{% else %}
+<p><br></p><p><strong>{{ configuration.title }}</strong></p>
+{% endif %}
+{% if run.metadata.get('status') == 'SKIPPED' %}
+<p>HW run skipped: {{ run.metadata.get('reason') or 'No reason recorded' }}</p>
+{% endif %}
+{% for group in configuration.failure_groups %}
+{% set ai = group.ai %}
+{% if ai and ai.get('primary_error') and (group.tests|length > 1 or not group.primary_tests) %}
+{% if group.primary_tests %}<p>{{ failure_errors(group.primary_tests, show_tests=True) }}</p>{% endif %}
+{% set secondary_tests = group.tests|reject('in', group.primary_tests)|list %}
+<p>{% if secondary_tests and group.primary_tests %}<strong>Primary failure:</strong> {% endif %}
+<code class="error-message">{{ ai.primary_error }}</code><br>
+AI assessment: {{ ai.get('summary', ai.get('slack_summary', ai.finding))|summary_excerpt }}</p>
+{% if secondary_tests %}
+<p>Secondary failures: {{ secondary_tests|length }} {{ 'test' if secondary_tests|length == 1 else 'tests' }}.
+Individual errors are in the full report.</p>
+{% endif %}
+{% elif ai %}
+<p>{{ failure_errors(group.tests, show_tests=True) }}
+AI assessment: {{ ai.get('summary', ai.get('slack_summary', ai.finding))|summary_excerpt }}</p>
+{% else %}
+{% if group.tests|length > 1 %}
+<p><strong>Repeated error · {{ group.tests|length }} tests:</strong><br>
+{% for test in group.tests %}{{ test_link(test) }}{{ ', ' if not loop.last else '' }}{% endfor %}</p>
+<p>{{ failure_errors(group.tests) }}</p>
+{% else %}
+{% set test = group.tests[0] %}
+{% if package %}
+<p><strong>FAIL — {{ test_link(test, labelled=True) }}</strong></p>
+<p><code class="error-message">{{ test.summary_message }}</code></p>
+{% else %}<p>{{ failure_errors(group.tests, show_tests=True) }}</p>{% endif %}
+{% endif %}
+<p>Underlying cause is unknown.</p>
+{% endif %}
+{% for test in group.primary_tests if test.also_teardown_failed %}
+<p>Also teardown failed — {{ link(test.url, test.name if group.tests|length > 1 else 'see Robot log') }}</p>
+{% endfor %}
+{% endfor %}
+{% if configuration.dependent.get('Execution stopped') %}
+<p>{{ configuration.dependent['Execution stopped'] }} tests not executed after interruption.</p>{% endif %}
+{% for stage, tests in configuration.fixture_tests.items() if tests %}
+<p>{{ 'Not run because suite setup failed:' if stage == 'setup' else 'Marked FAIL because suite teardown failed:' }}
+{% for test in tests %}
+{{ test_link(test) }}{{ ', ' if not loop.last else '' }}{% endfor %}</p>
+{% endfor %}
+{% for phase in run.phases %}
+{% for issue in phase.suite_failures if issue.url not in configuration.grouped_suite_urls %}
+<p><strong>Shared suite failure:</strong> {{ link(issue.url, suite_failure_name(phase, issue)) }}</p>
+<pre>{{ issue.message if package else issue.message|error_excerpt }}</pre>
+{% endfor %}
+{% endfor %}
+{% if not configuration.has_tests and run.metadata.get('status') != 'SKIPPED' %}
+{{ hardware_outcome(run, detailed=False) }}
+{% elif package and configuration.has_tests and configuration.show_hw_status %}
+<p>Recorded HW run status: {{ run.metadata.get('status', 'UNKNOWN') }}.
+{{ run.metadata.get('reason', '') }}</p>
+{% endif %}
+{% if configuration.has_tests and not package %}<p>{{ recorded_outcome(run) }}</p>{% endif %}
+{% for gap in run.gaps %}<p>Unavailable evidence: {{ gap }}</p>{% endfor %}
+{% endfor %}
+{% if package %}
+<h3>Collected HW results</h3>
+<table><thead><tr><th>Device / variant</th><th>Target</th><th>Host</th><th>HW job</th>
+<th>PASS</th><th>FAIL</th><th>SKIP</th><th>NOT RUN</th></tr></thead><tbody>
+{% for row in rows %}
+<tr><td>{{ row.title }}</td><td>{{ row.target.name }}</td><td>{{ row.host.name }}</td>
+<td>{{ link(row.run.metadata.get('job', {}).get('url', ''), 'HW build') }}<br>
+{{ row.run.metadata.get('job', {}).get('result') or row.run.metadata.get('status', 'UNKNOWN') }}</td>
+<td>{{ row.counts['PASS'] }}</td><td>{{ row.counts['FAIL'] }}</td><td>{{ row.counts['SKIP'] }}</td>
+<td>{{ row.counts['NOT RUN'] }}</td></tr>
+{% endfor %}
+</tbody></table>
+{% endif %}
+{% if not visible and not shared_failures and not execution_diagnostics and not missing and not report.collection_gaps %}
+<p>No failures or incomplete checks found in the collected HW results.</p>
+{% endif %}
+{% if package %}
+<p>{{ rows|length }} collected HW runs. SKIP checks are not counted as PASS.
+{% if report.get('ai_investigation', {}).get('state') == 'current' %}
+Recorded facts and saved AI assessments are shown separately.
+{% else %}Only recorded facts are included.{% endif %}
+Similar errors do not establish a common cause.</p>
+{% if report.scope_notes %}{{ notice('Scope limitations', report.scope_notes) }}{% endif %}
+{% endif %}
+{% if report.collection_gaps %}{{ notice('Artifact collection incomplete', report.collection_gaps) }}{% elif package %}
+<p>No collection gaps were reported for the published results.</p>{% endif %}

@@ -207,6 +207,7 @@ Anchors
             self.assertNotIn("Success should be hidden", html)
             self.assertNotIn("Successful feature", html)
             self.assertIn("Darter Pro", html)
+        self.assertNotIn("Collected HW results", summary)
 
     def test_known_test_skip_is_only_in_detailed_report(self):
         suite = TestSuite("Known skip")
@@ -235,10 +236,10 @@ Anchors
             ],
         }
         analyzer.render(report, self.root)
-        self.assertNotIn(
-            "Skipped device check", (self.root / "summary.html").read_text()
-        )
-        self.assertNotIn("SSRCSP-7997", (self.root / "summary.html").read_text())
+        summary = (self.root / "summary.html").read_text()
+        self.assertNotIn("Skipped checks and warnings", summary)
+        self.assertNotIn("Skipped device check", summary)
+        self.assertNotIn("SSRCSP-7997", summary)
         self.assertIn("SSRCSP-7997", (self.root / "report.html").read_text())
 
     def test_files_and_debug_follow_test_wrappers_and_teardowns(self):

@@ -5,6 +5,17 @@
 from collections import Counter
 from urllib.parse import urljoin, urlsplit
 
+from robot_evidence import short_error
+
+
+def failure_dependency(test):
+    """Return the recorded reason a FAIL was inherited, if any."""
+    if not test.get("failure_points"):
+        if short_error(test["message"]) == "Not executed after the run was interrupted":
+            return "Execution stopped"
+        if test.get("fixture_dependencies"):
+            return "Parent suite fixture"
+    return None
 
 
 def failure_facts(test, phase):
