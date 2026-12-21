@@ -164,6 +164,14 @@ Set Variables
 
     Set Global Variable  ${GRAFANA_LOGS}    https://loki.ghaflogs.vedenemo.dev
 
+    ${COMMIT_HASH}         Get Variable Value      ${COMMIT_HASH}    NONE
+    Set Global Variable    ${COMMIT_HASH}
+    Set Global Variable    ${COMMIT_HASH_SHORT}    ${COMMIT_HASH}
+    IF  $COMMIT_HASH != '${EMPTY}' and $COMMIT_HASH != 'NONE'
+        ${COMMIT_HASH_SHORT}    Get Substring    ${COMMIT_HASH}    0    7
+        Set Global Variable     ${COMMIT_HASH_SHORT}
+    END
+
 Set Native Build Variable
     ${cross_compiled}    Run Keyword And Return Status    Should Contain    ${JOB}    from-x86
     IF    ${cross_compiled}

@@ -23,7 +23,7 @@ class PerformanceDataProcessing:
     def __init__(self, device, build_number, commit, job, perf_data_dir, config_path, plot_dir, low_limit):
         self.device = device
         self.build_number = build_number
-        self.commit = commit[:6]
+        self.commit = commit[:7]
         self.perf_data_dir = perf_data_dir
         self.config_path = config_path
         self.plot_dir = plot_dir
