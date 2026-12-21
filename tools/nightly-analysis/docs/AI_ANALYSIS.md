@@ -57,6 +57,8 @@ failing cases primary so their names and Robot log links stay visible in the sum
 For matching symptoms with varying paths, timestamps or other incidental
 details, supply the same concise `primary_error` after inspecting each case. This
 also joins verified cascades across targets, even when the affected test sets differ.
+Use the recorded primary error text for `primary_error`, without adding
+device/setup labels or interpretation. Put interpretation in the AI assessment.
 Investigate the shared symptom across those targets; retain distinct explanations
 when evidence differs. For a verified cascade within one configuration, reuse the
 same assessment and `primary_error`, with validated `related_test_urls` for tests

@@ -525,6 +525,25 @@ def analyze(args, output, url=None):
             source = Source(url, output / "cache")
         report = collect(source)
         published_upstream(report)
+        if args.expected_runs:
+            plan = json.loads(args.expected_runs.read_text())
+            if not isinstance(plan, list) or not all(
+                isinstance(item, dict)
+                and all(isinstance(item.get(key), str) and item[key].strip() for key in ("target", "id"))
+                for item in plan
+            ):
+                raise ValueError("Expected runs must be an array of objects with nonempty target and id strings")
+            observed = {(t["name"], r["metadata"].get("id")) for t in report["targets"] for r in t["runs"]}
+            for item in plan:
+                if (item["target"], item["id"]) not in observed:
+                    report["gaps"].append(f"Expected HW result missing: {item['target']} / {item['id']}")
+            if plan:
+                report["scope_notes"] = ["Expected HW run IDs were checked against the supplied nightly pipeline plan."]
+            else:
+                report["scope_notes"].append(
+                    "The supplied HW run plan is empty; expected nightly scope remains unverified."
+                )
+            report["expected_runs"] = plan
         if not args.output and report.get("upstream"):
             numbered = output.with_name("nightly-" + report["upstream"]["build"])
             if numbered != output:
@@ -533,7 +552,23 @@ def analyze(args, output, url=None):
                 else:
                     output.rename(numbered)
                     output = numbered
-    render(report, output, without_ai=args.without_ai)
+    nightly_url = args.nightly_url
+    if nightly_url:
+        from zephyr_report import validate_nightly
+        validate_nightly(report, nightly_url)
+        report["nightly_url"] = nightly_url
+        if args.nightly_result in ("ABORTED", "FAILURE", "NOT_BUILT"):
+            note = "Nightly ended with " + args.nightly_result + "; collection may be partial."
+            if note not in report["gaps"]:
+                report["gaps"].append(note)
+    # Older saved reports mixed package navigation with collection limitations.
+    report["scope_notes"] = [
+        note for note in report.get("scope_notes", []) if not note.startswith("Extract evidence.zip and open ")
+    ]
+    context = render(report, output, without_ai=args.without_ai, package=args.package)
+    if args.package:
+        from zephyr_report import create_package
+        create_package(report, output, source if url else None, context=context)
     if previous_evidence is not None:
         cleanup_supplementary(previous_evidence, output)
     print_text(f"Detailed report: {output / 'report.html'}")
@@ -546,6 +581,10 @@ def main():
     parser = argparse.ArgumentParser(prog="nightly-analyze", description=__doc__)
     parser.add_argument("--input", type=Path, help="Read a local artifact directory without network")
     parser.add_argument("--artifact-url", help="Public link base for --input")
+    parser.add_argument("--nightly-url", help="Exact Jenkins nightly build URL")
+    parser.add_argument("--expected-runs", type=Path, help="Expected target/run IDs from the nightly pipeline")
+    parser.add_argument("--nightly-result", choices=("SUCCESS", "UNSTABLE", "FAILURE", "ABORTED", "NOT_BUILT"))
+    parser.add_argument("--package", action="store_true", help="Prepare Zephyr summary and per-test evidence files")
     parser.add_argument("--url", help="Published nightly artifacts directory URL")
     parser.add_argument("--output", type=Path, help="Result directory; otherwise use nightly date and timestamp")
     modes = parser.add_mutually_exclusive_group()
@@ -564,6 +603,14 @@ def main():
         parser.error("--input requires --artifact-url and --output, and cannot use --url")
     if args.artifact_url and not args.input:
         parser.error("--artifact-url requires --input")
+    if args.nightly_result and not args.nightly_url:
+        parser.error("--nightly-result requires --nightly-url")
+    if args.expected_runs and (args.render_only or args.prepare_investigation):
+        parser.error("--expected-runs is only supported during collection")
+    if args.package and not args.nightly_url:
+        parser.error("--package requires --nightly-url")
+    if args.package and args.prepare_investigation:
+        parser.error("--package cannot be combined with --prepare-investigation")
     try:
         saved_mode = args.render_only or args.prepare_investigation
         url = None

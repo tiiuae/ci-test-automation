@@ -1,71 +1,8 @@
 {# SPDX-FileCopyrightText: 2026 TII (SSRC) and the Ghaf contributors
    SPDX-License-Identifier: Apache-2.0 #}
 {% extends 'base.html' %}
-{% from 'macros.html' import notice, hardware_outcome, failure_errors, shared_symptoms, robot_diagnostics with context %}
 {% block title %}Nightly {{ date }} · Summary{% endblock %}
 {% block content %}
-<div id="summary-message"><p><strong>Nightly {{ date }}</strong></p>
-{{ shared_symptoms() }}
-{{ robot_diagnostics() }}
-{% for target in missing %}
-<p><br></p><p><strong>{{ target.name.removeprefix('packages.') }}</strong></p><p>{{ target.not_run_reason }}</p>
-{% endfor %}
-{% set visible = configurations|selectattr('show_summary')|list %}
-{% for configuration in visible %}
-{% set run = configuration.run %}
-{# Explicit paragraphs and strong survive rich-text paste into message editors. #}
-<p><br></p><p><strong>{{ configuration.title }}</strong></p>
-{% if run.metadata.get('status') == 'SKIPPED' %}
-<p>HW run skipped: {{ run.metadata.get('reason') or 'No reason recorded' }}</p>
-{% endif %}
-{% for group in configuration.failure_groups %}
-{% set ai = group.ai %}
-{% if ai and ai.get('primary_error') and (group.tests|length > 1 or not group.primary_tests) %}
-{% if group.primary_tests %}
-<p>{{ failure_errors(group.primary_tests, show_tests=True) }}</p>
-{% endif %}
-{% set secondary_tests = group.tests|reject('in', group.primary_tests)|list %}
-<p>{% if secondary_tests and group.primary_tests %}<strong>Primary failure:</strong> {% endif %}
-<code class="error-message">{{ ai.primary_error }}</code><br>
-AI assessment: {{ ai.get('summary', ai.get('slack_summary', ai.finding))|summary_excerpt }}</p>
-{% if secondary_tests %}
-{% set test_label = 'test' if secondary_tests|length == 1 else 'tests' %}
-<p>Secondary failures: {{ secondary_tests|length }} {{ test_label }}. Individual errors are in the full report.</p>
-{% endif %}
-{% else %}
-<p>
-{% set test = group.tests[0] %}
-{% if not ai and group.tests|length > 1 %}Repeated error · {{ group.tests|length }} tests:<br>{% endif %}
-{{ failure_errors(group.tests, show_tests=True) }}
-{% if ai %}AI assessment: {{ ai.get('summary', ai.get('slack_summary', ai.finding))|summary_excerpt }}{% else %}
-{% if group.tests|length == 1 %}{{ test.facts.description }} {% endif %}Underlying cause is unknown.{% endif %}</p>
-{% endif %}
-{% endfor %}
-{% for phase in run.phases %}
-{% for issue in phase.suite_failures if issue.url not in configuration.grouped_suite_urls %}
-<p>{{ link(issue.url, suite_failure_name(phase, issue)) }}:<br>
-<code class="error-message">{{ issue.message|error_excerpt }}</code><br>
-{% if issue.stage == 'setup' %}
-Dependent tests were blocked by suite setup.
-{% else %}
-Tests inherited the suite teardown failure.
-{% endif %}</p>
-{% endfor %}
-{% endfor %}
-{% if not configuration.has_tests and run.metadata.get('status') != 'SKIPPED' %}
-{{ hardware_outcome(run, detailed=False) }}{% endif %}
-{% if configuration.dependent.get('Execution stopped') %}
-<p>{{ configuration.dependent['Execution stopped'] }} tests not executed after interruption.</p>
-{% endif %}
-{% if configuration.dependent.get('Parent suite fixture') %}
-<p>{{ configuration.dependent['Parent suite fixture'] }} test failures inherited from suite setup/teardown.</p>
-{% endif %}
-{% if configuration.has_tests %}<p>{{ recorded_outcome(run) }}</p>{% endif %}
-{% if run.gaps %}<p>Some evidence is unavailable; see the full report.</p>{% endif %}
-{% endfor %}
-{% if report.collection_gaps %}{{ notice('Artifact collection incomplete', report.collection_gaps) }}{% endif %}
-{% if not visible and not shared_failures and not execution_diagnostics and not missing and not report.collection_gaps %}
-<p>No failures or incomplete checks found in the collected HW results.</p>
-{% endif %}
-</div>
+{% set package = False %}
+<div id="summary-message">{% include 'summary-content.html' %}</div>
 {% endblock %}

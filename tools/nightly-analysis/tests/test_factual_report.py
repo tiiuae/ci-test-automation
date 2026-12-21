@@ -756,7 +756,7 @@ Later feature
         self.assertIn("SSH unavailable after suspend", summary)
         self.assertNotIn("No open connection", summary)
         self.assertNotIn("Cleanup error", summary)
-        self.assertNotIn("Also teardown failed", summary)
+        self.assertIn("Also teardown failed", summary)
         self.assertNotIn("Feature assertion must not run", summary)
         prominent_detail = detail.split('<details><summary>Individual test errors and evidence</summary>')[0]
         self.assertIn("Primary failure:", prominent_detail)
@@ -960,6 +960,7 @@ Repeated
         self.assertEqual(summary.count("Initialization failed: port 1"), 1)
         self.assertEqual(summary.count("Initialization failed: port 2"), 1)
         self.assertIn("Robot ERROR · 2 occurrences", summary)
+        self.assertNotIn("Skipped checks and warnings", summary)
         self.assertNotIn("Optional serial logs unavailable", summary)
         self.assertIn("Optional serial logs unavailable", (self.output / "report.html").read_text())
 
@@ -999,7 +1000,9 @@ Successful check
         self.assertIn("Serial logs unavailable", detail)
         self.assertIn("1 PASS", detail)
         self.assertNotIn("No usable test outcome", detail)
-        self.assertNotIn("Serial logs unavailable", (self.output / "summary.html").read_text())
+        summary = (self.output / "summary.html").read_text()
+        self.assertNotIn("Serial logs unavailable", summary)
+        self.assertNotIn("Skipped checks and warnings", summary)
         self.assertEqual(self.report["counts"], {"PASS": 1})
 
 

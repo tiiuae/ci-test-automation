@@ -7,6 +7,8 @@
 <h1>HW nightly · {{ date }}</h1>
 {% if report.get('upstream') %}<p class="meta">Nightly build #{{ report.upstream.build }}</p>{% endif %}
 <p class="meta">{{ link(report.source_url, 'Nightly artifacts') }} · Failures and incomplete checks only</p>
+{% if package %}<p>Selected logs and screenshots are prepared separately for publication
+to their corresponding test executions.</p>{% endif %}
 <p class="meta">Recorded tests: {% for status, count in report.counts.items() %}
 {{ count }} {{ status }}{{ ', ' if not loop.last else '' }}{% endfor %}</p>
 {% set ai_state = report.get('ai_investigation', {}) %}
@@ -62,10 +64,11 @@ Full original messages remain in each test's details.</p>
 {% if configuration.dependent.get('Parent suite fixture') %}
 <p class="meta">{{ configuration.dependent['Parent suite fixture'] }} test statuses were affected by shared suite setup/teardown failure.</p>
 {% endif %}
-{% for reason, tests in configuration.skip_groups.items() %}
-<p class="meta">{% for test in tests %}{{ link(test.url, test.name) }}{{ ', ' if not loop.last else '' }}{% endfor %}: {{ reason }}.</p>
+{% for group in configuration.skip_groups %}
+<p class="meta">{% for test in group.tests %}{{ link(test.url, test.name) }}{{ ', ' if not loop.last else '' }}{% endfor %}:
+{{ group.reason }}.</p>
 <details><summary>Original skip messages</summary>
-{% for test in tests %}<pre>{{ test.name }}: {{ test.message }}</pre>{% endfor %}
+{% for test in group.tests %}<pre>{{ test.name }}: {{ test.message }}</pre>{% endfor %}
 </details>
 {% endfor %}
 {% if run.metadata.get('status') == 'SKIPPED' %}

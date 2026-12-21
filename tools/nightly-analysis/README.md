@@ -70,13 +70,98 @@ input, broken links and directory cycles are skipped. Skipped test results or
 metadata are reported as collection gaps.
 Saved operations such as `--render-only` continue to use only `--output`.
 
+### Prepare a nightly report package
+
+Prepare local files for review and a future Zephyr publisher:
+
+```bash
+nix run path:.#nightly-analyze -- \
+  --input /path/to/nightly-artifacts \
+  --artifact-url 'https://ci.example/artifacts/ghaf-nightly/EXACT-RUN/' \
+  --output /tmp/nightly-report \
+  --nightly-url 'https://ci.example/job/ghaf-nightly/123/' \
+  --without-ai --package
+```
+
+`--package` requires an exact `--nightly-url`, including its build number and
+trailing slash. This identifies the parent Jenkins build, separately
+from the artifacts URL. It is checked against manifest and Robot upstream identities
+when they are recorded. The caller supplies the identity when those records are absent.
+Collection with `--url` and saved `--render-only` also support package generation.
+Package generation cannot be combined with `--prepare-investigation`.
+
+Use `--without-ai` for factual reports. Omit it to include applicable saved AI
+findings in the reports. Packaging does not call an AI model.
+
+Alongside the usual reports, packaging writes:
+
+| File | Contents |
+| --- | --- |
+| `zephyr-comment.html` | Marker-delimited summary of failures, suite/HW errors and collected result counts |
+| `evidence/` | Separate masked logs, per-test diagnostic excerpts and selected screenshots |
+| `publish.json` | Nightly identity, summary exports, checksums, test execution identities and evidence omissions |
+
+The future publisher will use `publish.json` to add the comment and `report.html`
+to the summary execution, and attach selected logs and screenshots to their
+corresponding test executions.
+
+`publish.json` uses schema version 2:
+
+- `summary` contains the summary case/cycle, comment filename and attachments
+  (`report.html` only); `files` holds SHA-256 digests of the report and comment.
+- `evidence` lists each prepared file, its size, SHA-256, source URL and original
+  checksum when available. Each entry has an `executions` list with target/run,
+  HW build URL, phase XML URL, Robot test ID, sequence, name, timestamps and exact
+  Zephyr case tags. A shared file can refer to several executions.
+- `omitted` records unavailable or excluded files and their affected executions.
+
+Execution entries identify Robot results. The publisher must resolve their exact
+Zephyr execution IDs, including configuration and attempt, and reject missing or
+ambiguous matches.
+
+To check expected HW jobs, add `--expected-runs /path/to/expected-runs.json`, containing
+an array such as `[{"target": "packages.device", "id": "device-run-id"}]` from the
+selected nightly's plan. Missing IDs are reported as collection gaps. An empty plan
+leaves expected scope unverified. The option is available only during collection.
+`--nightly-result ABORTED` (or `FAILURE` / `NOT_BUILT`) marks collection potentially
+partial and requires `--nightly-url`. These options retain the normal exit codes:
+recorded test failures or missing results do not make generation itself fail.
+
+Open `summary.html` or `report.html` for review.
+Each diagnostic excerpt covers one test and retains available source context and
+line numbers. Shared suite logs remain labelled as shared. Pre-Robot/HW errors
+stay in the general report without invented test executions.
+
+Available test-linked UTF-8 `.txt`/`.log` files and PNG/JPEG screenshots are exported
+under content-derived names in `evidence/`. Full Robot XML, video and raw caches
+are excluded. Up to twelve screenshots are retained, at most 2 MiB each, with a
+10 MiB combined budget for logs, diagnostic excerpts, screenshots and referenced
+local AI evidence. Local AI excerpts are checked against their checksum and masking
+before export. Missing, changed or oversized optional evidence is listed in `omitted`.
+The report and comment each have a 20 MiB export limit; exceeding either fails
+preparation and leaves no `publish.json` ready for publication.
+
+Saved rendering (`--render-only`) uses already cached artifacts without network
+requests. The manifest lists only the current exports; older unreferenced files
+in a reused output directory are not publication inputs and are not deleted
+automatically. Keep the output directory and selected files until publication and
+retries complete. Source links remain subject to Jenkins retention.
+
+Text exports use the existing redaction rules below. Screenshots are copied without
+pixel masking; arbitrary secrets in prose or images are not automatically recognized.
+Review the prepared package before sharing it.
+
 ### Generated reports
 
-Two reports are generated:
+The normal reports and optional Zephyr comment are:
 
 - `report.html`: original errors, setup/body/teardown, suite fixtures, recorded
   execution, evidence, skips, collection limits and applicable AI findings.
-- `summary.html`: a short summary.
+- `summary.html`: a short failure summary.
+  SKIP/WARN details remain only in `report.html`.
+- `zephyr-comment.html` with `--package`: an expanded summary containing
+  the collected HW table and nightly metadata. SKIP counts are retained, but
+  individual skipped checks and warning messages are listed only in `report.html`.
 
 Device headings include the recorded HW setup, such as `Lenovo X1 (release)`.
 The renderer uses each job's effective test-agent host, falling back to the
@@ -89,6 +174,7 @@ identical AI assessments. Across HW jobs, matching test names, original messages
 and setup/body errors appear under “Failures across targets”. Generated timestamps
 in file paths are normalized for matching; other error details remain significant.
 Matching errors identify shared symptoms, not a confirmed common cause.
+Both summaries link to affected tests; the Zephyr comment also links to their Zephyr cases.
 
 AI findings can use `primary_error` to group an investigated incident and
 `related_test_urls` to include tests blocked by related suite fixtures.
@@ -108,7 +194,10 @@ message and its XML link.
 
 The short report contains static text and links. Error excerpts show recorded
 setup/body failures when available and fall back to the original message otherwise.
-Later teardown errors remain in the full report's individual test evidence.
+Additional teardown failures get a short linked notice; teardown-only failures keep
+their message. Full errors remain in the detailed report and saved analysis.
+Tests affected by suite fixtures are named separately: not run because suite setup
+failed, or marked FAIL because suite teardown failed.
 
 For shared symptoms across targets, the summary shows a primary test's error
 excerpt and links the affected configurations. If only some tests have AI findings,
@@ -193,7 +282,8 @@ out of them. Generated exports provide limited additional masking:
 
 The filter does not interpret shell commands, infer secrets in ordinary text or
 recover malformed URL credentials. Raw downloads and `source.json` stay unchanged.
-Masking runs before excerpt truncation. Strings over 2,097,152 characters are
+Masking runs on individual fields before serialization and excerpt truncation.
+Package export sizes are checked separately. Strings over 2,097,152 characters are
 replaced with a marker and a warning identifying the length and field location.
 Review output directories before sharing; masking does not guarantee that arbitrary input is safe to publish.
 

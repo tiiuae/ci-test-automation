@@ -16,17 +16,18 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoes
 from markupsafe import Markup
 
 from report_output import redact, redact_data, write_html, write_json
-from factual_report import collection_notices, evidence_linker, recorded_outcome, refresh_facts
+from factual_report import collection_notices, evidence_linker, failure_dependency, recorded_outcome, refresh_facts
 from hw_diagnostics import stage_failure_details
 from robot_evidence import short_error
 from ai_investigation import attach_investigation, suite_blocked_tests
 
 
+TEARDOWN_SEPARATOR = re.compile(r"\s+Also (?:(?:keyword|parent suite) )?teardown failed:")
+
+
 def error_excerpt(message):
     """Keep the actual assertion/command error ahead of the interpretation."""
-    primary = re.split(r"\s+Also (?:(?:keyword|parent suite) )?teardown failed:", message, maxsplit=1)[
-        0
-    ].strip()
+    primary = TEARDOWN_SEPARATOR.split(message, maxsplit=1)[0].strip()
     primary = re.sub(
         r"^Keyword .+? failed after retrying .+? The last error was:\s*",
         "",
@@ -307,94 +308,123 @@ def execution_error_groups(configurations):
     return list(groups.values())
 
 
-def render(report, output, link=link, without_ai=False):
-    redact_data(report)
-    refresh_facts(report)
-    link = evidence_linker(report, link)
-    attach_investigation(report, output, without_ai=without_ai)
+def zephyr_case_keys(tags):
+    return sorted({
+        "SSRCSP-T" + match[1] for tag in tags
+        if (match := re.fullmatch(r"(?:SSRCSP|SP)-T([1-9][0-9]*)", tag))
+    })
+
+
+def summary_test(test):
+    """Prepare display fields without changing the saved Robot evidence."""
+    parts = TEARDOWN_SEPARATOR.split(test["message"], maxsplit=1) if test.get("primary_points") else [test["message"]]
+    primary = [
+        point for point in test.get("primary_points", [])
+        if len(parts) == 1 or point.get("stage") != "teardown"
+    ]
+    message = parts[0]
+    for point in primary:
+        error = TEARDOWN_SEPARATOR.split(point.get("message", ""), maxsplit=1)[0].strip()
+        if error and error not in message:
+            message += "\n" + error
+    return dict(
+        test,
+        primary_points=primary,
+        summary_message=message,
+        also_teardown_failed=len(parts) > 1,
+        zephyr_cases=zephyr_case_keys(test.get("tags", [])),
+    )
+
+
+def prepare_report(report, output, link=link):
+    """Build the shared model for the detailed report and both summary formats."""
     totals = Counter()
     gaps = list(report["gaps"])
-    issue_runs = []
+    configurations, rows = [], []
     for target in report["targets"]:
         gaps.extend(f"{target['name']}: {gap}" for gap in target["gaps"])
         for run in target["runs"]:
-            gaps.extend(
-                f"{display_name(run['metadata'])}: {gap}" for gap in run["gaps"]
-            )
-            failures, skipped, dependent = [], [], Counter()
+            gaps.extend(f"{display_name(run['metadata'])}: {gap}" for gap in run["gaps"])
+            counts, dependent = Counter(), Counter()
+            failures = []
+            fixture_tests, skips = defaultdict(list), defaultdict(list)
             for phase in run["phases"]:
-                totals.update(phase["counts"])
+                counts.update(phase["counts"])
                 for test in phase["tests"]:
                     if test["status"] == "FAIL":
-                        if (
-                            not test.get("failure_points")
-                            and short_error(test["message"]) == "Not executed after the run was interrupted"
-                        ):
-                            dependent["Execution stopped"] += 1
-                        elif not test.get("fixture_dependencies") or test.get("failure_points"):
-                            # Unknown relationships remain individual failures.
-                            failures.append((test, phase))
+                        test = summary_test(test)
+                        if reason := failure_dependency(test):
+                            dependent[reason] += 1
+                            if reason == "Parent suite fixture":
+                                stages = {item["stage"] for item in test["fixture_dependencies"]}
+                                fixture_tests["setup" if "setup" in stages else "teardown"].append(test)
                         else:
-                            dependent["Parent suite fixture"] += 1
+                            failures.append(test)
                     elif test["status"] in ("SKIP", "NOT RUN"):
-                        skipped.append(test)
-            if (
+                        test = summary_test(test)
+                        message = test["message"].strip() or "No reason recorded"
+                        known = re.search(r"Known issue:\s*([A-Z]+-\d+)", message, re.IGNORECASE)
+                        skips[(test["status"], known[1].upper() if known else message)].append(test)
+            totals.update(counts)
+            metadata = run["metadata"]
+            title = display_name(metadata)
+            host = testagent_host(report, run, output)
+            rows.append({
+                "target": {"name": target["name"]}, "run": {"metadata": metadata},
+                "counts": counts, "title": title, "host": host,
+            })
+            if not (
                 any(p["suite_failures"] or p["execution_errors"] for p in run["phases"])
-                or failures
-                or skipped
-                or dependent
-                or run["gaps"]
-                or run["metadata"].get("status") not in ("SUCCESS",)
+                or failures or skips or dependent or run["gaps"] or metadata.get("status") != "SUCCESS"
             ):
-                issue_runs.append((target, run, failures, skipped, dependent))
+                continue
+            grouped_failures = failure_groups(failures)
+            grouped_suite_urls, grouped_tests = set(), set()
+            blocked = suite_blocked_tests(run)
+            suite_urls = Counter(issue["url"] for phase in run["phases"] for issue in phase["suite_failures"])
+            for group in grouped_failures:
+                related = {
+                    url for test in group["tests"] for url in test.get("ai_assessment", {}).get("related_test_urls", [])
+                }
+                for url in sorted(related - grouped_tests):
+                    if url in blocked:
+                        test = summary_test(blocked[url])
+                        group["tests"].append(test)
+                        grouped_tests.add(url)
+                        grouped_suite_urls.update(
+                            item["url"] for item in test["fixture_dependencies"] if suite_urls[item["url"]] == 1
+                        )
+                        dependent["Parent suite fixture"] -= 1
+            for stage, tests in fixture_tests.items():
+                fixture_tests[stage] = [test for test in tests if test["url"] not in grouped_tests]
+            reason = (metadata.get("reason") or "").strip()
+            stage, separator, message = reason.partition(": ")
+            if separator and any(item.get("name") == stage for item in metadata.get("stages", [])):
+                reason = message.strip()
+            messages = [test["message"] for test in failures] + [
+                item["message"] for phase in run["phases"]
+                for item in phase["suite_failures"] + phase["execution_errors"]
+            ]
+            repeated_reason = bool(reason) and any(
+                reason == TEARDOWN_SEPARATOR.split(text, maxsplit=1)[0].strip() for text in messages
+            )
+            configurations.append({
+                "target": {"name": target["name"], "url": target["url"], "manifest": target["manifest"]},
+                "run": run, "title": f"{title} ({setup_label(host)})", "host": host,
+                "failure_groups": grouped_failures,
+                "grouped_suite_urls": grouped_suite_urls, "dependent": dependent, "fixture_tests": fixture_tests,
+                "has_tests": any(p["tests"] for p in run["phases"]),
+                "show_hw_status": metadata.get("status") != "SUCCESS" and not repeated_reason,
+                "skip_groups": [
+                    {"status": status, "reason": reason, "tests": tests}
+                    for (status, reason), tests in skips.items()
+                ],
+            })
     report["counts"] = dict(totals)
     report["collection_notes"] = gaps
     scope_notes, global_gaps = collection_notices(report)
     report["scope_notes"] = scope_notes
     report["collection_gaps"] = global_gaps + gaps[len(report["gaps"]):]
-    stamp = re.search(r"/(\d{8})_", report["source_url"])
-    date = (
-        datetime.strptime(stamp[1], "%Y%m%d").strftime("%d %b %Y")
-        if stamp
-        else "Nightly"
-    )
-    configurations = []
-    for target, run, failures, skipped, dependent in issue_runs:
-        groups = defaultdict(list)
-        for test in skipped:
-            known = re.search(r"Known issue:\s*([A-Z]+-\d+)", test["message"])
-            reason = (
-                f"Marked SKIP for known issue {known[1]}"
-                if known else short_error(test["message"]) or "No skip reason recorded"
-            )
-            groups[reason].append(test)
-        grouped_failures = failure_groups([test for test, _ in failures])
-        grouped_suite_urls = set()
-        grouped_tests = set()
-        blocked = suite_blocked_tests(run)
-        suite_urls = Counter(issue["url"] for phase in run["phases"] for issue in phase["suite_failures"])
-        for group in grouped_failures:
-            related = {
-                url for test in group["tests"] for url in test.get("ai_assessment", {}).get("related_test_urls", [])
-            }
-            for url in sorted(related - grouped_tests):
-                if url in blocked:
-                    test = blocked[url]
-                    group["tests"].append(test)
-                    grouped_tests.add(url)
-                    grouped_suite_urls.update(
-                        item["url"] for item in test["fixture_dependencies"] if suite_urls[item["url"]] == 1
-                    )
-                    dependent["Parent suite fixture"] -= 1
-        host = testagent_host(report, run, output)
-        configurations.append({
-            "target": {"url": target["url"], "manifest": target["manifest"]},
-            "run": run, "title": f"{display_name(run['metadata'])} ({setup_label(host)})",
-            "host": host,
-            "skip_groups": groups,
-            "failure_groups": grouped_failures, "grouped_suite_urls": grouped_suite_urls,
-            "dependent": dependent, "has_tests": any(p["tests"] for p in run["phases"]),
-        })
     shared_failures = shared_failure_groups(configurations)
     execution_diagnostics = execution_error_groups(configurations)
     for configuration in configurations:
@@ -406,20 +436,30 @@ def render(report, output, link=link, without_ai=False):
                 any(issue["url"] not in configuration["grouped_suite_urls"] for issue in phase["suite_failures"])
                 for phase in run["phases"]
             )
+            or (configuration["show_hw_status"] and run["metadata"].get("reason"))
             or status not in ("SUCCESS", "FAILURE")
             or (
                 status == "FAILURE" and not configuration["shared_failures"]
                 and not (configuration["has_tests"] and configuration["execution_error_groups"])
             )
         )
-    context = {
-        "shared_failures": shared_failures,
-        "execution_diagnostics": execution_diagnostics,
+    stamp = re.search(r"/(\d{8})_", report["source_url"])
+    date = datetime.strptime(stamp[1], "%Y%m%d").strftime("%d %b %Y") if stamp else "Nightly"
+    nightly_url = report.get("nightly_url", "")
+    build = (urlsplit(nightly_url).path.rstrip("/").rsplit("/", 1)[-1] if nightly_url
+             else report.get("upstream", {}).get("build"))
+    return {
+        "shared_failures": shared_failures, "execution_diagnostics": execution_diagnostics,
         "report": {key: value for key, value in report.items() if key != "targets"},
-        "date": date, "configurations": configurations,
+        "date": date, "configurations": configurations, "rows": rows,
         "missing": [t for t in report["targets"] if t.get("not_run_reason")],
-        "link": link,
+        "link": evidence_linker(report, link), "nightly_url": nightly_url, "build": build,
+        "ghaf_revisions": sorted({t.get("manifest", {}).get("source", {}).get("revision", "unknown")
+                                  for t in report["targets"]}),
     }
+
+
+def template_environment():
     environment = Environment(
         loader=FileSystemLoader(Path(__file__).with_name("templates")),
         autoescape=select_autoescape(["html"]),
@@ -437,6 +477,17 @@ def render(report, output, link=link, without_ai=False):
     environment.globals["recorded_outcome"] = recorded_outcome
     environment.globals["stage_failure_details"] = stage_failure_details
     environment.globals["suite_failure_name"] = suite_failure_name
+    return environment
+
+
+def render(report, output, link=link, without_ai=False, package=False):
+    redact_data(report)
+    refresh_facts(report)
+    attach_investigation(report, output, without_ai=without_ai)
+    context = prepare_report(report, output, link)
+    context["package"] = package
+    environment = template_environment()
     for filename in ("report.html", "summary.html"):
         write_html(output / filename, environment.get_template(filename), context)
     write_json(output / "analysis.json", report)
+    return context
