@@ -79,21 +79,48 @@ Open Multiple Images Same Time
     [Documentation]    Open two images concurrently and check both windows in GUI_VM and viewer processes in MEDIA_VM.
     [Tags]    SP-T543
     ${image_1}    ${image_2}    Create Two Images
-    Check that App is not running in VM    ${Ghaf Isolated Image Viewer}
+    Check that App is not running in VM                ${Ghaf Isolated Image Viewer}
 
-    Switch to vm    ${GUI_VM}    user=${USER_LOGIN}
-    Open file with XDG handler   ${image_1}   sudo=False
+    Run Media App And Wait For The Window              ${Ghaf Isolated Image Viewer}    ${image_1}
     Wait Until Keyword Succeeds    3x   2s
-    ...   Check Windows And Processes Running For Media App     ${Ghaf Isolated Image Viewer}    ${image_1}
+    ...   Check Processes Are Running For Media App    ${Ghaf Isolated Image Viewer}    ${image_1}
 
-    Switch to vm    ${GUI_VM}    user=${USER_LOGIN}
-    Open file with XDG handler   ${image_2}   sudo=False
+    Run Media App And Wait For The Window              ${Ghaf Isolated Image Viewer}    ${image_2}
     Wait Until Keyword Succeeds    3x   2s
-    ...   Check Windows And Processes Running For Media App     ${Ghaf Isolated Image Viewer}    ${image_1}    ${image_2}
+    ...   Check Processes Are Running For Media App    ${Ghaf Isolated Image Viewer}    ${image_1}     ${image_2}
+
+    Check Windows Are Still Opened      app=${Ghaf Isolated Image Viewer}   count=2
     [Teardown]    Kill app and XDG process    ${Ghaf Isolated Image Viewer}[process_name]
+
+Open Multiple Videos Same Time
+    [Documentation]    Open two videos concurrently and check both windows in GUI_VM and viewer processes in MEDIA_VM.
+    [Tags]    SP-T545
+    ${video_1}    ${video_2}    Create Two Videos
+    Check that App is not running in VM                ${Ghaf Isolated Media Player}
+
+    Run Media App And Wait For The Window              ${Ghaf Isolated Media Player}    ${video_1}
+    Wait Until Keyword Succeeds    3x   2s
+    ...   Check Processes Are Running For Media App    ${Ghaf Isolated Media Player}    ${video_1}
+
+    Run Media App And Wait For The Window              ${Ghaf Isolated Media Player}    ${video_2}
+    Wait Until Keyword Succeeds    3x   2s
+    ...   Check Processes Are Running For Media App    ${Ghaf Isolated Media Player}    ${video_1}    ${video_2}
+
+    Check Windows Are Still Opened      app=${Ghaf Isolated Media Player}   count=2
+    [Teardown]    Multiple Videos Teardown
 
 
 *** Keywords ***
+Check Windows Are Still Opened
+    [Arguments]    ${app}    ${count}
+    ${toplevels}           Get GUI VM toplevels
+    ${actual_count}        Get Count   ${toplevels}    ${app}[app_id]
+    Should be equal as integers     ${count}    ${actual_count}    msg=${app}[display_name] should have ${count} windows opened, but has ${actual_count}
+
+Multiple Videos Teardown
+    Kill app and XDG process    ${Ghaf Isolated Media Player}[process_name]
+    Stop screen recording service   robot-video-file-test-recording
+
 Create Two Images
     Take a screenshot
     ${directory}    ${filename}    OperatingSystem.Split Path    ${SCREENSHOT_GHAF}
@@ -104,17 +131,31 @@ Create Two Images
     Copy file            ${SCREENSHOT_GHAF}    ${second_image}
     RETURN    ${first_image}    ${second_image}
 
-Check Windows And Processes Running For Media App
-    [Arguments]     ${app}    @{files_paths}
-    Switch to vm    ${GUI_VM}    user=${USER_LOGIN}
-    ${toplevels}    Get GUI VM toplevels
+Create Two Videos
+    [Arguments]    ${video_1}=/home/${USER_LOGIN}/Videos/video_1.mkv   ${video_2}=/home/${USER_LOGIN}/Videos/video_2.mkv
+    Switch to vm       ${GUI_VM}  user=${USER_LOGIN}
+    Start screen recording   unit_name=robot-video-file-test-recording   video_file=${video_1}   log_file=/tmp/gpu-screen-recorder-video-file-test.log
+    Sleep              3s
+    Stop screen recording service   robot-video-file-test-recording
+    Check file exists              ${video_1}
+    Copy file        ${video_1}    ${video_2}
 
+    RETURN    ${video_1}    ${video_2}
+
+Run Media App And Wait For The Window
+    [Arguments]    ${app}   ${file}
+    Switch to vm    ${GUI_VM}    user=${USER_LOGIN}
+    ${toplevels_before}    Get GUI VM toplevels
+    Open file with XDG handler   ${file}   sudo=False
+    Wait for app window     ${app}    ${toplevels_before}
+
+Check Processes Are Running For Media App
+    [Arguments]     ${app}    @{files_paths}
     Switch to vm    ${MEDIA_VM}
     ${viewer_processes}     Run Command    pgrep -f "${app}[process_name]" -a
 
     FOR    ${filepath}    IN    @{files_paths}
         ${_}    ${filename}    OperatingSystem.Split Path    ${filepath}
-        Should Contain    ${toplevels}           ${filename}   msg=No window for viewer of ${filename}
         Should Contain    ${viewer_processes}    ${filename}   msg=No viewer processes for ${filename}
     END
 
