@@ -16,6 +16,7 @@ Resource            ../resources/ssh_keywords.resource
 *** Variables ***
 ${SSH_MEASUREMENT}        ${EMPTY}
 ${DATA_PROCESS_ERROR}     ${False}
+${POWER_RECORD_PATH}      ${EMPTY}
 
 
 *** Keywords ***
@@ -42,10 +43,10 @@ Start power measurement
         Log To Console    Power measurement is not av available for Secure Boot Lenovo X1. Ignoring all power measurement related keywords.
         RETURN
     END
-    ${status}  ${connection}   Run Keyword And Ignore Error   Connect to measurement agent
-    IF  '${status}'!='PASS'
-        Set Global Variable   ${SSH_MEASUREMENT}  ${EMPTY}
-        Log To Console        Power measurement agent not found. Ignoring all power measurement related keywords.
+    ${status}    ${connection}    Run Keyword And Ignore Error    Connect to measurement agent
+    IF    $status != 'PASS'
+        Set Global Variable    ${SSH_MEASUREMENT}    ${EMPTY}
+        Log To Console    Power measurement agent unavailable: ${connection}. Ignoring power measurement.
         RETURN
     END
     # Multiple logging processes not allowed (for now)
@@ -54,42 +55,64 @@ Start power measurement
     Set timestamp              power_meas_start
 
 Connect to measurement agent
-    [Documentation]         Set up SSH connection to the measurement agent
-    [Arguments]             ${IP}=${RPI_IP_ADDRESS}    ${PORT}=22    ${target_output}=ghaf@raspberrypi
-    Log To Console          Connecting to measurement agent
-    ${connection}           Open Connection    ${IP}    port=${PORT}    prompt=\$    timeout=15
-    ${output}               Login     username=${LOGIN_PI}    password=${PASSWORD_PI}
-    Should Contain          ${output}    ${target_output}
-    Set Global Variable     ${SSH_MEASUREMENT}    ${connection}
-    RETURN                  ${SSH_MEASUREMENT}
+    [Documentation]    Connect to the RPi NixOS power-meter account with the test agent's SSH identity.
+    [Arguments]    ${IP}=${RPI_IP_ADDRESS}    ${PORT}=22
+    Log To Console    Connecting to measurement agent at ${IP}
+    ${connection}    Open Connection    ${IP}    port=${PORT}    prompt=\$    timeout=15
+    TRY
+        Login With Public Key    power-meter    ${RPI_SSH_KEY}
+    EXCEPT    AS    ${error}
+        Close Connection
+        Fail    Cannot connect to power meter at ${IP}: ${error}
+    END
+    Set Global Variable    ${SSH_MEASUREMENT}    ${connection}
+    RETURN    ${SSH_MEASUREMENT}
 
 Start recording power
-    [Arguments]       ${file_name}   ${timeout}
-    Log To Console    Starting to record power measurements
-    Switch Connection  ${SSH_MEASUREMENT}
-    Run Keyword And Ignore Error  Run Command   nohup python /home/ghaf/ghaf/ghaf-power-measurement/measure_power.py ${file_name}.csv ${timeout} > output.log 2>&1 &  timeout=3
+    [Arguments]    ${file_name}    ${timeout}
+    IF    $SSH_MEASUREMENT == ''
+        RETURN
+    END
+    Log To Console    Starting to record power measurements for ${file_name}
+    Switch Connection    ${SSH_MEASUREMENT}
+    Set Global Variable    ${POWER_RECORD_PATH}    /var/lib/measure-power/${file_name}.csv
+    Run Command    measure-power start --duration ${timeout} --output ${POWER_RECORD_PATH}    timeout=10
 
 Stop recording power
-    IF  $SSH_MEASUREMENT=='${EMPTY}'
-        Log To Console    No connection to power measurement device. Ignoring all power measurement related keywords.
+    IF    $SSH_MEASUREMENT == ''
         RETURN
     END
     Log To Console    Stopping power recording
-    Switch Connection  ${SSH_MEASUREMENT}
-    Run Keyword And Ignore Error  Run Command   pkill -f /home/ghaf/ghaf/ghaf-power-measurement/measure_power.py  timeout=3
+    TRY
+        Switch Connection    ${SSH_MEASUREMENT}
+        ${output}    ${error}    ${rc}    Execute Command    measure-power stop
+        ...    return_stderr=True    return_rc=True    timeout=15
+        IF    $rc in (0, 5)
+            RETURN
+        END
+        Log To Console    Could not stop power recording (rc=${rc}): ${error}. Ignoring power measurement.
+    EXCEPT    AS    ${error}
+        Log To Console    Could not stop power recording: ${error}.
+    END
 
 Get power record
-    [Arguments]       ${file_name}=power_data.csv  ${use_switch}=${False}
-    IF  $SSH_MEASUREMENT=='${EMPTY}'
-        Log To Console            No connection to power measurement device. Ignoring all power measurement related keywords.
+    [Arguments]    ${file_name}=power_data.csv    ${use_switch}=${False}
+    IF    $SSH_MEASUREMENT == ''
+        Log To Console    No connection to power measurement device. Ignoring all power measurement related keywords.
         RETURN
     END
-    IF  ${use_switch}
-        Switch Connection   ${SSH_MEASUREMENT}
+    IF    ${use_switch}
+        Switch Connection    ${SSH_MEASUREMENT}
     ELSE
-        Run Keyword And Ignore Error  Connect to measurement agent
+        ${status}    ${connection}    Run Keyword And Ignore Error    Connect to measurement agent
+        IF    $status != 'PASS'
+            Set Global Variable    ${SSH_MEASUREMENT}    ${EMPTY}
+            Log To Console    Power measurement agent unavailable: ${connection}. Ignoring power measurement.
+            RETURN
+        END
     END
-    Run Keyword And Ignore Error  SSHLibrary.Get File           /home/ghaf/ghaf/power_data/${file_name}  ${LOGGED_PARAMS_DIR}
+    Should Not Be Empty    ${POWER_RECORD_PATH}    No power recording has been started.
+    SSHLibrary.Get File    ${POWER_RECORD_PATH}    ${LOGGED_PARAMS_DIR}${file_name}
 
 Save measurement interval
     [Documentation]   Extract measurement data within given time interval
@@ -115,6 +138,9 @@ Generate power plot
     END
     ${end_timestamp}            Get current timestamp
     Get power record            ${id}.csv
+    IF    $SSH_MEASUREMENT == ''
+        RETURN
+    END
     Save measurement interval   ${id}.csv  '${power_meas_start}'  '${end_timestamp}'  power_interval.csv  ${True}
     IF  ${DATA_PROCESS_ERROR}
         Log To Console          Data processing error. Aborting plot generation.
