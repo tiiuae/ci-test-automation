@@ -165,12 +165,14 @@
   "Ghaf Isolated Image Viewer": {
     "display_name": "Ghaf Isolated Image Viewer",
     "VM": "media-vm",
-    "process_name": "cosmic-viewer"
+    "process_name": "cosmic-viewer",
+    "app_id": "com.system76.CosmicViewer"
   },
   "Ghaf Isolated Media Player": {
     "display_name": "Ghaf Isolated Media Player",
     "VM": "media-vm",
-    "process_name": "cosmic-player"
+    "process_name": "cosmic-player",
+    "app_id": "com.system76.CosmicPlayer"
   },
   "Google Chrome": {
     "display_name": "Google Chrome",
