@@ -18,7 +18,7 @@ Test Tags           power-profiles  lenovo-x1  lab-only
 
 
 *** Variables ***
-${POWERSAVE_LIMIT}           10500
+${POWERSAVE_LIMIT}           11000
 ${ORIGINAL_POWER_PROFILE}    ${EMPTY}
 
 

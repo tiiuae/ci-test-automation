@@ -619,6 +619,7 @@ Save cpu results
         Append To List     ${IMPROVED_VM_TESTS}      ${host}_${test}
         Log                Improvement detected in test: ${host}_${test}  console=True
     END
+    Log Dictionary     ${statistics}    level=INFO
 
 Save memory results
     [Arguments]        ${test}=memory_read  ${host}=ghaf_host
@@ -635,6 +636,7 @@ Save memory results
         Append To List     ${IMPROVED_VM_TESTS}      ${host}_${test}
         Log                Improvement detected in test: ${host}_${test}  console=True
     END
+    Log Dictionary     ${statistics}    level=INFO
 
 Save sysbench results
     [Arguments]       ${host}    ${1thread}=${EMPTY}
