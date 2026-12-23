@@ -309,17 +309,26 @@ Run Grafana Query
     RETURN           ${stdout}
 
 Run Raw Grafana Query
-    [Arguments]      ${query}    ${since}
+    [Documentation]    With redact=False, callers must keep logging disabled while handling returned logs
+    [Arguments]      ${query}    ${since}=${EMPTY}    ${limit}=100    ${start}=${EMPTY}    ${end}=${EMPTY}
+    ...              ${redact}=${True}    ${output}=default
     ${previous_log_level}    Set Log Level    NONE
     TRY
+        IF    $start or $end
+            @{time_range}    Create List    --from    ${start}    --to    ${end}
+        ELSE
+            @{time_range}    Create List    --since    ${since}
+        END
         ${result}    Run Process    logcli    query    --addr    ${GRAFANA_LOGS}    --username    ${LOKI_QUERY_LOGIN}
-        ...          --password    ${LOKI_QUERY_PASS}    --since    ${since}    --limit    100    ${query}
-        ...          stdout=PIPE    stderr=PIPE
+        ...          @{time_range}    --limit    ${limit}    --output    ${output}    ${query}
+        ...          env:LOKI_PASSWORD=${LOKI_QUERY_PASS}
         ${stdout}    Set Variable    ${result.stdout}
-        ${stdout}    Replace String    string=${stdout}    search_for=${LOKI_QUERY_LOGIN}
+        IF    ${redact}
+            ${stdout}    Replace String    string=${stdout}    search_for=${LOKI_QUERY_LOGIN}
             ...          replace_with=<***HIDDEN_LOKI_CREDENTIAL***>
-        ${stdout}    Replace String    string=${stdout}    search_for=${LOKI_QUERY_PASS}
+            ${stdout}    Replace String    string=${stdout}    search_for=${LOKI_QUERY_PASS}
             ...          replace_with=<***HIDDEN_LOKI_CREDENTIAL***>
+        END
     EXCEPT
         FAIL    Grafana/Loki query failed; details hidden to protect credentials.
     FINALLY
@@ -329,9 +338,11 @@ Run Raw Grafana Query
 
 Skip If Grafana Unreachable
     [Arguments]      ${since}=5m
+    ${previous_log_level}    Set Log Level    NONE
     ${stdout}    ${rc}    Run Raw Grafana Query    {machine="${device_id}"}   ${since}
     Skip If    $rc != 0    Grafana/Loki unreachable (query exit code ${rc})
     Log To Console   Checked that Grafana server is available
+    [Teardown]    Set Log Level    ${previous_log_level}
 
 Filter Grafana Query Output
     [Arguments]      ${output}

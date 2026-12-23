@@ -8,21 +8,31 @@ Resource            ../resources/ssh_keywords.resource
 
 *** Keywords ***
 Configure wifi
-    [Arguments]         ${SSID}  ${passw}
+    [Documentation]     Pass the password variable name to keep its value out of TRACE logs
+    [Arguments]         ${SSID}  ${password_variable}
     Switch to vm        ${NET_VM}
     Wait Until Keyword Succeeds     10x   1s   Scan for Wifi   ${SSID}
     Log To Console      Configuring Wifi
-    Wait Until Keyword Succeeds   3x   1s   Try to connect wifi   ${SSID}  ${passw}
+    Wait Until Keyword Succeeds   3x   1s   Try to connect wifi   ${SSID}  ${password_variable}
 
 Try to connect wifi
-    [Arguments]         ${SSID}  ${passw}
+    [Arguments]         ${SSID}  ${password_variable}
     [Timeout]    2min
-    Set Log Level       NONE
-    ${output}           Run Command    nmcli dev wifi connect ${SSID} password ${passw}   return=out,err,rc   sudo=True   rc_match=skip
-    Set Log Level       INFO
-    # Log output and check return code without revealing sensitive information
-    Log                 ${output}
-    Should Be Equal As Integers        ${output}[2]  0   Configuring wifi failed with ${output}[0] \nReturn code: ${output}[2], expected: 0 \nError: ${output}[1] \n
+    ${previous_log_level}    Set Log Level    NONE
+    ${passw}    Get Variable Value    \${${password_variable}}
+    IF    not $passw
+        FAIL    Wi-Fi password is empty or missing
+    END
+    ${quoted_ssid}    Evaluate    shlex.quote($SSID)    modules=shlex
+    # Keep nmcli output out of SSH timeout errors and Robot reports.
+    ${command}    Catenate    SEPARATOR=${SPACE}
+    ...    printf '%s\\n' "$CONFIDENTIAL_INPUT" | sudo -n nmcli --ask device wifi connect ${quoted_ssid}
+    ...    >/dev/null 2>&1; printf '\\nWIFI_RC:%s\\n' "$?"
+    ${output}    Run Command With Confidential Input    ${passw}    ${command}
+    ${codes}    Get Regexp Matches    ${output}    (?m)^WIFI_RC:([0-9]+)\\r?$    1
+    Should Not Be Empty    ${codes}    Configuring wifi failed: no exit code was received
+    Should Be Equal As Integers    ${codes}[0]    0    Configuring wifi failed (nmcli exit code ${codes}[0])
+    [Teardown]    Set Log Level    ${previous_log_level}
 
 Remove Wifi configuration
     [Arguments]         ${SSID}

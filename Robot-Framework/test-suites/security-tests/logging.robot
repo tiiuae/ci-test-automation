@@ -27,16 +27,24 @@ Wifi password is not revealed in Grafana
     [Documentation]  Check that logs in Grafana don't contain wifi password
     [Tags]           SP-T456  bat  orin-agx  orin-agx-64  lab-only
     Skip If Grafana Unreachable
-    Configure wifi   ${TEST_WIFI_SSID}  ${TEST_WIFI_PSWD}
-    Sleep   3        # Time for needed data to be logged
-    Is password revealed in Grafana    ${TEST_WIFI_SSID}    ${TEST_WIFI_PSWD}
+    Remove Wifi configuration if present    ${TEST_WIFI_SSID}
+    ${start}    DateTime.Get Current Date    UTC    result_format=%Y-%m-%dT%H:%M:%S.%fZ
+    Configure wifi   ${TEST_WIFI_SSID}  TEST_WIFI_PSWD
+    ${marker}    Wait For Password Check Logs    ${NET_VM}    ${start}
+    ${end}    DateTime.Get Current Date    UTC    result_format=%Y-%m-%dT%H:%M:%S.%fZ
+    Is password revealed in Grafana    ${marker}    TEST_WIFI_PSWD    ${start}    ${end}
     [Teardown]       Remove Wifi configuration  ${TEST_WIFI_SSID}
 
 User password is not revealed in Grafana
-    [Documentation]  Check that logs in Grafana don't contain user's password
+    [Documentation]  Check that an SSH login does not reveal the user's password in Grafana logs
     [Tags]           SP-T457  bat  lab-only
     Skip If Grafana Unreachable
-    Is password revealed in Grafana    ${USER_LOGIN}    ${USER_PASSWORD}
+    Switch to vm    ${NET_VM}
+    ${start}    DateTime.Get Current Date    UTC    result_format=%Y-%m-%dT%H:%M:%S.%fZ
+    Log In To GUI VM As Test User
+    ${marker}    Wait For Password Check Logs    ${GUI_VM}    ${start}
+    ${end}    DateTime.Get Current Date    UTC    result_format=%Y-%m-%dT%H:%M:%S.%fZ
+    Is password revealed in Grafana    ${marker}    USER_PASSWORD    ${start}    ${end}
 
 Check Grafana log forwarding after disconnected state
     [Documentation]  Check that logs are sent to Grafana from time of disconnection during previous boot
@@ -111,14 +119,46 @@ Logging Setup
     @{VM_LIST}          Get VM list  with_host=True
     Set Suite Variable  @{VM_LIST}
 
-Is password revealed in Grafana
-    [Arguments]          ${id}    ${pw}
-    ${data_available}    ${logs}    Get logs by key words   ${id}
-    IF  not ${data_available}
-        FAIL    Not enough logs for the test.\nCheck if log forwarding is broken.
+Log In To GUI VM As Test User
+    ${previous_log_level}    Set Log Level    NONE
+    SSHLibrary.Open Connection    ${GUI_VM}    timeout=10
+    TRY
+        SSHLibrary.Login    ${USER_LOGIN}    ${USER_PASSWORD}    jumphost_index_or_alias=${NET-VM_GHAF_SSH}
+    FINALLY
+        SSHLibrary.Close Connection
     END
-    ${found}  ${logs}    Get logs by key words   ${pw}
-    Should Not Be True   ${found}    ALERT: password leak to grafana detected
+    [Teardown]    Set Log Level    ${previous_log_level}
+
+Wait For Password Check Logs
+    [Arguments]    ${vm}    ${start}
+    Switch to vm    ${vm}
+    ${marker}    Set Variable    password_check_${BUILD_ID}_${start}
+    Run Command    logger --tag robot-password-check '${marker}'
+    Wait Until Keyword Succeeds    60s    5s    Check VM Log on Grafana
+    ...    ${device_id}    ${vm}    2m    ${True}    ${marker}
+    RETURN    ${marker}
+
+Is password revealed in Grafana
+    [Documentation]    Pass the password variable name to keep its value out of TRACE logs
+    [Arguments]        ${marker}    ${password_variable}    ${start}    ${end}
+    ${previous_log_level}    Set Log Level    NONE
+    ${pw}    Get Variable Value    \${${password_variable}}
+    IF    not $pw
+        FAIL    Password for Grafana log check is empty or missing
+    END
+    # Allow up to 30 seconds difference between DUT and testagent clocks
+    ${start}    DateTime.Subtract Time From Date    ${start}    30 seconds    result_format=%Y-%m-%dT%H:%M:%S.%fZ
+    ${end}    DateTime.Add Time To Date    ${end}    30 seconds    result_format=%Y-%m-%dT%H:%M:%S.%fZ
+    ${logs}    ${rc}    Run Raw Grafana Query    {machine="${device_id}"}
+    ...    limit=0    start=${start}    end=${end}    redact=${False}    output=raw
+    Should Be Equal As Integers    ${rc}    0    Grafana/Loki query failed (exit code ${rc}); logs may be incomplete
+    IF    $pw in $logs
+        FAIL    ALERT: password leak to grafana detected
+    END
+    IF    $marker not in $logs
+        FAIL    Password check marker was not found in Grafana logs
+    END
+    [Teardown]    Set Log Level    ${previous_log_level}
 
 Verify Time And Log Sealing In VMs
     [Documentation]    Verify clock offset and log sealing in VMs

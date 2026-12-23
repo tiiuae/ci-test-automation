@@ -56,7 +56,7 @@ Killswitch disconnects WLAN
     Check Network Availability    8.8.8.8        expected_result=True    limit_freq=${False}    interface=eth
     Set device state   unblocked    net
     Remove Wifi configuration       ${TEST_WIFI_SSID}
-    Configure wifi                  ${TEST_WIFI_SSID}  ${TEST_WIFI_PSWD}
+    Configure wifi                  ${TEST_WIFI_SSID}  TEST_WIFI_PSWD
     Get wifi IP
     [Teardown]       WLAN teardown
 
@@ -85,7 +85,7 @@ WLAN setup
     Switch to vm       ${NET_VM}
     ${wifi_if}         Get Interface name    wifi
     Set Test Variable  ${wifi_if}
-    Configure wifi     ${TEST_WIFI_SSID}  ${TEST_WIFI_PSWD}
+    Configure wifi     ${TEST_WIFI_SSID}  TEST_WIFI_PSWD
     Get wifi IP
 
 WLAN teardown
