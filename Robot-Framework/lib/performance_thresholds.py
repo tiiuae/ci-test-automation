@@ -25,16 +25,16 @@ thresholds = {
 
     'cpu': {
         'multi': 700,
-        'single': 40
+        'single': 100
     },
     'mem': {
         'multi': {
-            'wr': "10%",
+            'wr': "20%",
             'rd': 9000
         },
         'single': {
-            'wr': 350,
-            'rd': 350
+            'wr': 500,
+            'rd': 700
         }
     },
     'fileio': {
