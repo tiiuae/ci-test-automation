@@ -29,7 +29,7 @@ Wifi passthrough into NetVM
     [Documentation]     Verify that wifi works inside netvm and internet is available
     [Tags]              SP-T101  lenovo-x1  darter-pro  dell-7330  orin-agx  orin-agx-64  lab-only
     [Setup]             Switch to vm   ${NET_VM}
-    Configure wifi      ${TEST_WIFI_SSID}  ${TEST_WIFI_PSWD}
+    Configure wifi      ${TEST_WIFI_SSID}  TEST_WIFI_PSWD
     Get wifi IP
     Turn OFF WiFi       ${TEST_WIFI_SSID}
     Verify Wi-Fi disconnected
