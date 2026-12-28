@@ -108,7 +108,7 @@ Suspend and wake up with apps running
 *** Keywords ***
 Test setup
     GUI App Test Setup
-    Enable automatic suspension
+    Set automatic suspension
     Save max brightness
     Set display to max brightness
     Wiggle cursor

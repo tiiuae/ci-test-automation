@@ -47,12 +47,14 @@ Log in, unlock and verify
     END
 
     Kill Initial Setup
-    Disable automatic suspension
+    Set automatic suspension   None
     Set do not disturb state   true
+    Set panel opacity   1.0
 
 Log out and verify
     [Documentation]   Log out. Verify that session was logged out.
-    Set do not disturb state   false
+    Set do not disturb state
+    Set panel opacity
     # Allow disabling logout in case of running test automation locally from ghaf-host.
     # This prevents terminal from being shutdown and allows test run to finish.
     IF  ${DISABLE_LOGOUT}
@@ -155,30 +157,39 @@ Wait for desktop readiness
     Locate on screen  image  ${APP_MENU_LAUNCHER}  0.95  ${iterations}
     Verify service status   range=${iterations}   service=xdg-desktop-portal.service   expected_state=active   expected_substate=running    user=${True}
 
-Disable automatic suspension
-    [Documentation]   Make sure that the device does not turn off during tests
-    Log To Console    Disabling automated lock and suspend
-    Run Command       echo None > /home/${USER_LOGIN}/.config/cosmic/com.system76.CosmicIdle/v1/screen_off_time
-    Run Command       echo None > /home/${USER_LOGIN}/.config/cosmic/com.system76.CosmicIdle/v1/suspend_on_ac_time
-    Run Command       echo None > /home/${USER_LOGIN}/.config/cosmic/com.system76.CosmicIdle/v1/suspend_on_battery_time
-
-Enable automatic suspension
-    [Documentation]   Switch back to default suspension times
-    Log To Console    Enabling automated lock and suspend
-    Remove file       /home/${USER_LOGIN}/.config/cosmic/com.system76.CosmicIdle/v1/screen_off_time
-    Remove file       /home/${USER_LOGIN}/.config/cosmic/com.system76.CosmicIdle/v1/suspend_on_ac_time
-    Remove file       /home/${USER_LOGIN}/.config/cosmic/com.system76.CosmicIdle/v1/suspend_on_battery_time
+Set automatic suspension
+    [Documentation]   Set all three idle timers. Use None to disable them or default to restore COSMIC defaults.
+    [Arguments]       ${value}=default
+    Set COSMIC config override    CosmicIdle/v1/screen_off_time           ${value}
+    Set COSMIC config override    CosmicIdle/v1/suspend_on_ac_time        ${value}
+    Set COSMIC config override    CosmicIdle/v1/suspend_on_battery_time   ${value}
 
 Set do not disturb state
-    [Documentation]   Set do not disturb to true or false
-    [Arguments]       ${state}
-    Log To Console    Setting Do Not Disturb to ${state}
-    Run Command   echo ${state} > ~/.config/cosmic/com.system76.CosmicNotifications/v1/do_not_disturb
-    # Make sure that currently shown notifications get closed
-    IF   $state == "true"
-        Run Command   echo 0 > ~/.config/cosmic/com.system76.CosmicNotifications/v1/max_notifications
+    [Documentation]   Set do not disturb to true or false. Pass default or omit the state to restore the default.
+    [Arguments]       ${state}=default
+    Set COSMIC config override    CosmicNotifications/v1/do_not_disturb    ${state}
+
+Set panel opacity
+    [Documentation]   Change panel opacity. Pass default or omit the opacity to restore the default.
+    [Arguments]       ${opacity}=default
+    Set COSMIC config override    CosmicPanel.Panel/v1/opacity    ${opacity}
+
+Set COSMIC config override
+    [Documentation]   Write a COSMIC setting, or remove its override when the value is default.
+    [Arguments]       ${setting_path}    ${value}
+    ${path}    Set Variable    /home/${USER_LOGIN}/.config/cosmic/com.system76.${setting_path}
+    IF    $value == 'default'
+        TRY
+            Check file exists    ${path}
+        EXCEPT    *No such file or directory*    type=GLOB
+            Log    COSMIC config override ${path} does not exist    level=WARN
+        ELSE
+            Log    Restoring default for ${setting_path}   console=True
+            Remove file    ${path}
+        END
     ELSE
-        Run Command   echo 3 > ~/.config/cosmic/com.system76.CosmicNotifications/v1/max_notifications
+        Log    Setting ${setting_path} to ${value}     console=True
+        Create text file    ${value}    ${path}
     END
 
 Kill Initial Setup

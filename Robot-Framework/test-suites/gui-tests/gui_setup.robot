@@ -52,7 +52,6 @@ Complete Initial Setup
 Open Initial Setup
     [Documentation]   Reset and launch ${Cosmic Initial Setup}[display_name].
     Remove file     /home/${USER_LOGIN}/.config/cosmic-initial-setup-done   rc_match=skip
-    Run Keyword And Ignore Error   Verify that Ghaf intro is running and kill it
     Run Command     WAYLAND_DISPLAY=wayland-1 nohup sh -c '${Cosmic Initial Setup}[process_name]' > /tmp/out.log 2>&1 &
     Check that App is running in VM   ${Cosmic Initial Setup}   range=5
     [Teardown]      Run Command   cat /tmp/out.log
@@ -61,12 +60,10 @@ Verify that Ghaf intro is running and kill it
     [Documentation]     Verify that ${Getting Started}[display_name] is running and kill it.
     Switch to vm    ${GUI_VM}   user=${USER_LOGIN}
     Accept Chrome Terms Of Service If Shown    ${Getting Started}    add_to_checked_vms=False
-    Switch to vm    ${Getting Started}[VM]
     Check that App is running in VM   ${Getting Started}  range=10
     Switch to vm    ${GUI_VM}   user=${USER_LOGIN}
     Wait Until Keyword Succeeds   15x   1s   Verify Text Is On The Screen   GHAF SECURE LAPTOP
-    [Teardown]   Run Keywords   Run Command    journalctl --since "1 minute ago"   # For debugging
-    ...                   AND   Kill App in VM   ${Getting Started}   status=${KEYWORD_STATUS}
+    [Teardown]   Run Keywords   Kill App in VM   ${Getting Started}   status=${KEYWORD_STATUS}
     ...                   AND   Switch to vm     ${GUI_VM}   user=${USER_LOGIN}
 
 Save original values
@@ -163,14 +160,15 @@ Switch layout and verify
     Locate and click  text   Bottom Panel
     Run ydotool command   mousemove -x 0 -y -40
     Click
-    Wait Until Keyword Succeeds  3x  1s
-    ...  Verify item is near expected coordinates   555   585   searched_type=text   searched_item=fi   tolerance=50
+    Wait Until Keyword Succeeds  5x  1s   Verify Text In Cropped Region   fi   570   585   tolerance=50   config=--psm 7
 
-    # Switch to top panel, confirm by checking that keyboard layout is shown at the top
+    # Switch to top panel
     Run ydotool command   mousemove -x -150 -y 0
     Click
-    Wait Until Keyword Succeeds  3x  1s
-    ...  Verify item is near expected coordinates   790   10   searched_type=text   searched_item=fi   tolerance=50
+    # Set panel opacity black to 1, value resets when layout is changed
+    Set panel opacity   1.0
+    # Confirm by checking that keyboard layout is shown at the top
+    Wait Until Keyword Succeeds  5x  1s   Verify Text In Cropped Region   fi   780   10   tolerance=50   config=--psm 7
     Move to next page
 
 Verify language

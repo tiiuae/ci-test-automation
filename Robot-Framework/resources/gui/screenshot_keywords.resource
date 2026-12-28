@@ -95,7 +95,7 @@ Take a screenshot
     ${screenshot_status}  ${result}   Run Keyword And Ignore Error  Run Command  WAYLAND_DISPLAY=wayland-1 grim -t jpeg -q 100 ${SCREENSHOT_GHAF}   timeout=5
     RETURN   ${screenshot_status}  ${result}
 
-Verify item is near expected coordinates
+Locate Item And Verify Coordinates
     [Arguments]    ${expected_x}   ${expected_y}   ${searched_type}   ${searched_item}   ${tolerance}   ${confidence}=0.99
     ${actual_x}   ${actual_y}    Locate on screen   ${searched_type}   ${searched_item}   ${confidence}   10   timeout=120   scale=2
     ${x_in_range}    Evaluate    abs(${actual_x} - ${expected_x}) <= ${tolerance}
@@ -103,6 +103,20 @@ Verify item is near expected coordinates
     IF    not ${x_in_range} or not ${y_in_range}
         FAIL    Item '${searched_item}' is in unexpected location: expected around (${expected_x}, ${expected_y}), got (${actual_x}, ${actual_y}).
     END
+
+Verify Text In Cropped Region
+    [Documentation]    Capture and crop a region around the expected point, then verify its text.
+    [Arguments]        ${text}   ${expected_x}   ${expected_y}   ${tolerance}   ${config}=--psm 7
+    Log    Searching for ${text} in ${expected_x}x ${expected_y}y with tolerance of ${tolerance}   console=True
+    ${image_identity}       Set Variable   ${text}-${expected_x}x-${expected_y}y
+    ${before_screenshot}    Set Variable   ${GUI_OUTPUT_DIR}/before-crop-${image_identity}.jpeg
+    ${cropped_screenshot}   Set Variable   ${GUI_OUTPUT_DIR}/cropped-${image_identity}.jpeg
+    Take Remote Screenshot And Download    to=${before_screenshot}
+    Crop Image Around Coordinates   ${before_screenshot}   ${cropped_screenshot}  ${expected_x}   ${expected_y}   ${tolerance}
+    ${is_visible}  ${_}    Is Text On The Screen    ${cropped_screenshot}    ${text}    config=${config}
+    Should Be True    ${is_visible}    msg=Text '${text}' is not in the expected screen region
+    Log    Found ${text} in expected screen region   console=True
+    OperatingSystem.Remove Files    ${before_screenshot}    ${cropped_screenshot}
 
 Timestamp last screenshot
     ${current_time}  DateTime.Get Current Date  result_format=%Y%m%d_%H%M%S

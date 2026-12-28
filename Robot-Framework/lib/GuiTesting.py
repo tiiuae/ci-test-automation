@@ -307,6 +307,24 @@ def crop_image(screenshot_path,  output_path, left = None, top = None, right = N
         raise OSError(f"Could not save cropped image: {output_path}")
     return output_path
 
+def crop_image_around_coordinates(screenshot_path, output_path, center_x, center_y, tolerance, scale=2):
+    """Crop around mouse coordinates; default scale 2 matches the screenshot's doubled mouse resolution."""
+    image = cv2.imread(screenshot_path)
+    height, width = image.shape[:2]
+    center_x = int(center_x) * scale
+    center_y = int(center_y) * scale
+    tolerance = int(tolerance) * scale
+    left = max(0, center_x - tolerance)
+    top = max(0, center_y - tolerance)
+    right = min(width, center_x + tolerance)
+    bottom = min(height, center_y + tolerance)
+    if left >= right or top >= bottom:
+        raise ValueError(f"Crop around ({center_x}, {center_y}) is outside image bounds {width}x{height}")
+
+    if not cv2.imwrite(output_path, image[top:bottom, left:right]):
+        raise OSError(f"Could not save cropped image: {output_path}")
+    return output_path
+
 def detect_header_state(screenshot):
     """Detect a window title bar's state from a cropped screenshot.
 

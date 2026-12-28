@@ -460,9 +460,9 @@ Verify Zoom window restored to baseline
     [Arguments]    ${window_coords}    ${anchor_coords}
     Focus Zoom window
     Run Keyword And Ignore Error   Verify Image On The Screen    ${Zoom}[close_button]   confidence=0.90
-    Run Keyword And Continue On Failure    Verify item is near expected coordinates
+    Run Keyword And Continue On Failure    Locate Item And Verify Coordinates
     ...    ${anchor_coords}[0]   ${anchor_coords}[1]   searched_type=text   searched_item=Workplace   tolerance=3   confidence=0.80
-    Verify item is near expected coordinates    ${window_coords}[0]   ${window_coords}[1]   searched_type=image   searched_item=${Zoom}[close_button]   tolerance=5   confidence=0.80
+    Locate Item And Verify Coordinates    ${window_coords}[0]   ${window_coords}[1]   searched_type=image   searched_item=${Zoom}[close_button]   tolerance=5   confidence=0.80
 
 Focus Zoom window
     [Documentation]    Move the mouse on the top of the window,coordinates are hardcoded,
