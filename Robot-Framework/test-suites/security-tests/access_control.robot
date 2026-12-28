@@ -6,7 +6,7 @@
 Documentation       Verify access rights and isolation across memory zones, virtual machines, and system resources
 
 Resource            ../../resources/file_keywords.resource
-Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/ssh.resource
 
 Suite Setup         Setup
 

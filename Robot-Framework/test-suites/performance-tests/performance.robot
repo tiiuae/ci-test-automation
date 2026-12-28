@@ -16,7 +16,7 @@ Resource            ../../resources/performance_data_processing.resource
 Resource            ../../resources/performance_keywords.resource
 Resource            ../../resources/serial_keywords.resource
 Resource            ../../resources/setup_keywords.resource
-Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/ssh.resource
 
 Suite Setup         Switch to vm   ${HOST}
 
@@ -714,3 +714,13 @@ Teardown of Fileio Isolation Test
     Set Global Variable     ${PERF_LOW_LIMIT}   1
     Close All Connections
     Switch to vm   ${HOST}
+
+Transfer Shell Script To VM
+    [Arguments]        ${vm}    ${script_name}
+    ${vm_fail}    ${result}    Run Keyword And Ignore Error    Switch to vm    ${vm}
+    IF    '${vm_fail}' == 'FAIL'
+        Append To List   ${FAILED_VMS}   ${vm}
+        RETURN           ${vm_fail}
+    END
+    Log       Successfully connected to ${vm}  console=True
+    Transfer Shell Script To DUT    performance-tests   ${script_name}   /tmp

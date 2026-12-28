@@ -6,7 +6,7 @@
 Documentation       Testing files sharing among VMs
 
 Resource            ../../resources/file_keywords.resource
-Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/ssh/connection_keywords.resource
 
 Suite Setup         Shares setup
 Test Template       File sharing test

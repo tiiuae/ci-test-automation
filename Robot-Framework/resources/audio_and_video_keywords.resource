@@ -7,7 +7,7 @@ Library             ../lib/output_parser.py
 Library             DateTime
 Library             String
 Resource            ../resources/file_keywords.resource
-Resource            ../resources/ssh_keywords.resource
+Resource            ../resources/ssh.resource
 
 
 *** Variables ***

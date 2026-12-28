@@ -5,9 +5,8 @@
 *** Settings ***
 Documentation       Validate GIVC policy initialization, delivery integrity and firewall apply wiring
 
-Resource            ../../resources/common_keywords.resource
 Resource            ../../resources/service_keywords.resource
-Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/ssh.resource
 
 Suite Setup         GIVC policy suite setup
 

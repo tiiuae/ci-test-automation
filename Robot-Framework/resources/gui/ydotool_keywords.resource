@@ -6,7 +6,7 @@
 Documentation       Keywords for controlling ydotool.
 
 Library             ../../lib/GuiTesting.py
-Resource            ../ssh_keywords.resource
+Resource            ../ssh.resource
 
 
 *** Variables ***

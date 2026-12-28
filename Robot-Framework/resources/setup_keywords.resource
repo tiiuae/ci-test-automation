@@ -4,11 +4,11 @@
 
 *** Settings ***
 Library             SSHLibrary
-Resource            ../config/variables.robot
 Resource            ../resources/common_keywords.resource
+Resource            ../resources/device_control.resource
 Resource            ../resources/file_keywords.resource
 Resource            ../resources/gui.resource
-Resource            ../resources/ssh_keywords.resource
+Resource            ../resources/ssh.resource
 
 
 *** Variables ***

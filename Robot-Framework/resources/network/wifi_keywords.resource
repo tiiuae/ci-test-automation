@@ -3,7 +3,9 @@
 
 
 *** Settings ***
-Resource            ../resources/ssh_keywords.resource
+Resource            ../ssh.resource
+Resource            interface_keywords.resource
+Resource            ping_keywords.resource
 
 
 *** Keywords ***

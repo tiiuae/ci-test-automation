@@ -8,7 +8,7 @@ Documentation       Testing performance of memory ballooning
 Resource            ../../resources/device_control.resource
 Resource            ../../resources/performance_data_processing.resource
 Resource            ../../resources/performance_keywords.resource
-Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/ssh.resource
 
 Suite Teardown      Close All Connections
 Test Teardown       Ballooning Test Teardown

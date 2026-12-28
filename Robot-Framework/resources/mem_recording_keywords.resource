@@ -2,13 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 
 
-*** Settings ***
+*** Settings ***    # robotidy: off
+Resource            ../config/variables.robot  # Variables need to be imported before MemRecordingProcessing.py
 Library             ../lib/MemRecordingProcessing.py    ${LOGGED_PARAMS_DIR}mem_recordings/    ${PLOT_DIR}
 Library             Collections
 Library             OperatingSystem
-Resource            ../config/variables.robot
 Resource            ../resources/common_keywords.resource
-Resource            ../resources/ssh_keywords.resource
+Resource            ../resources/ssh.resource
 
 
 *** Variables ***

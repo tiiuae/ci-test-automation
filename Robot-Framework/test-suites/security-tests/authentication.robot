@@ -6,7 +6,8 @@
 Documentation       Test user authentication
 
 Resource            ../../resources/active-directory.resource
-Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/network/ping_keywords.resource
+Resource            ../../resources/ssh.resource
 
 Test Tags           authentication  lenovo-x1  darter-pro  lab-only
 

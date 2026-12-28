@@ -8,8 +8,7 @@ Documentation       Testing camera application
 Library             Collections
 Library             OperatingSystem
 Resource            ../../resources/audio_and_video_keywords.resource
-Resource            ../../resources/common_keywords.resource
-Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/ssh.resource
 
 Test Timeout        2 minutes
 

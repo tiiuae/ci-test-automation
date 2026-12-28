@@ -10,11 +10,12 @@ Library             ../../lib/JenkinsContext.py
 Library             Collections
 Library             DateTime
 Library             OperatingSystem
-Resource            ../../resources/common_keywords.resource
+Resource            ../../resources/device_control.resource
 Resource            ../../resources/logging_keywords.resource
 Resource            ../../resources/measurement_keywords.resource
+Resource            ../../resources/network/ping_keywords.resource
 Resource            ../../resources/service_keywords.resource
-Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/ssh.resource
 
 Suite Setup         Logging Suite Setup
 

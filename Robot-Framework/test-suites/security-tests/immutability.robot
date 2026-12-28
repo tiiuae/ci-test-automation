@@ -5,11 +5,11 @@
 *** Settings ***
 Documentation       Verify that VMs boot into immutable, signed filesystem snapshots
 
-Resource            ../../resources/common_keywords.resource
 Resource            ../../resources/file_keywords.resource
+Resource            ../../resources/network/ping_keywords.resource
 Resource            ../../resources/service_keywords.resource
 Resource            ../../resources/setup_keywords.resource
-Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/ssh/connection_keywords.resource
 
 Suite Setup         Suite Setup
 Suite Teardown      Ensure Robot sudoers is installed in all VMs   skip_boot_check=True

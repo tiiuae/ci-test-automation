@@ -3,8 +3,7 @@
 
 
 *** Settings ***
-Resource            ../resources/common_keywords.resource
-Resource            ../resources/ssh_keywords.resource
+Resource            ../resources/ssh/command_keywords.resource
 
 
 *** Keywords ***

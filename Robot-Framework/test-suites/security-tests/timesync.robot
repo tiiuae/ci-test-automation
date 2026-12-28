@@ -6,11 +6,10 @@
 Documentation       Testing time synchronization
 
 Library             ../../lib/TimeLibrary.py
-Resource            ../../resources/common_keywords.resource
+Resource            ../../resources/network/wifi_keywords.resource
 Resource            ../../resources/service_keywords.resource
-Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/ssh.resource
 Resource            ../../resources/time_keywords.resource
-Resource            ../../resources/wifi_keywords.resource
 
 Test Tags           timesync  lenovo-x1  darter-pro  dell-7330  orin-agx  orin-agx-64  orin-nx  fmo
 

@@ -7,12 +7,13 @@ Documentation       Testing target device booting up.
 
 Library             ../../lib/output_parser.py
 Resource            ../../resources/boot_time_keywords.resource
-Resource            ../../resources/common_keywords.resource
 Resource            ../../resources/device_control.resource
 Resource            ../../resources/file_keywords.resource
+Resource            ../../resources/logging_keywords.resource
+Resource            ../../resources/network/ping_keywords.resource
 Resource            ../../resources/serial_keywords.resource
 Resource            ../../resources/service_keywords.resource
-Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/ssh.resource
 
 Suite Teardown      Teardown
 
@@ -181,7 +182,7 @@ Break the system
 Test Teardown
     IF  ${IS_AVAILABLE} and ${IS_LAPTOP}
         IF  "${CONNECTION_TYPE}" == "ssh"
-            Run Keyword If Test Failed    Run Keyword And Ignore Error    ssh_keywords.Save log
+            Run Keyword If Test Failed    Run Keyword And Ignore Error    logging_keywords.Save log
         ELSE IF  "${CONNECTION_TYPE}" == "serial"
             Run Keyword If Test Failed    Run Keyword And Ignore Error    serial_keywords.Save log
         END

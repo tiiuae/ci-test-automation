@@ -5,11 +5,10 @@
 *** Settings ***
 Documentation       Check persistence
 
-Resource            ../../resources/common_keywords.resource
 Resource            ../../resources/device_control.resource
 Resource            ../../resources/gui-vm_keywords.resource
 Resource            ../../resources/setup_keywords.resource
-Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/ssh.resource
 
 Suite Setup         Persistence Suite Setup
 Suite Teardown      Persistence Suite Teardown

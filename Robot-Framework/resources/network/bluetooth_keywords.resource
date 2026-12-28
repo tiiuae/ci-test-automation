@@ -8,8 +8,7 @@ Documentation       Bluetooth service and bluetooth board related keywords.
 Library             OperatingSystem
 Library             Process
 Library             SerialLibrary    encoding=ascii
-Resource            common_keywords.resource
-Resource            ssh_keywords.resource
+Resource            ../ssh.resource
 
 
 *** Variables ***

@@ -5,7 +5,7 @@
 *** Settings ***
 Documentation       Keywords for Active Directory provisioning and connectivity checks.
 
-Resource            ssh_keywords.resource
+Resource            ssh/command_keywords.resource
 
 
 *** Keywords ***
