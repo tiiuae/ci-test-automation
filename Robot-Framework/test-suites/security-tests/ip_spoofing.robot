@@ -5,7 +5,7 @@
 *** Settings ***
 Resource            ../../resources/service_keywords.resource
 Resource            ../../resources/setup_keywords.resource
-Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/ssh.resource
 
 Test Timeout        3 minutes
 

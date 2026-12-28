@@ -5,12 +5,11 @@
 *** Settings ***
 Documentation       Validate boot-time records and boot diagnostics collected by relayboot.
 
-Resource            ../../resources/common_keywords.resource
 Resource            ../../resources/device_control.resource
 Resource            ../../resources/performance_data_processing.resource
 Resource            ../../resources/serial_keywords.resource
 Resource            ../../resources/service_keywords.resource
-Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/ssh.resource
 Variables           ../../lib/performance_thresholds.py
 
 Suite Teardown      Close All Connections

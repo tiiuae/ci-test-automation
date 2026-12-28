@@ -6,9 +6,10 @@
 Library             Collections
 Library             DateTime
 Resource            device_control.resource
+Resource            network/ping_keywords.resource
 Resource            performance_data_processing.resource
 Resource            performance_keywords.resource
-Resource            ssh_keywords.resource
+Resource            ssh.resource
 Variables           ../lib/performance_thresholds.py
 
 

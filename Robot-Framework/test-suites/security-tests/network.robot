@@ -5,12 +5,11 @@
 *** Settings ***
 Documentation       Check network related security
 
-Resource            ../../resources/common_keywords.resource
 Resource            ../../resources/device_control.resource
+Resource            ../../resources/network/wifi_keywords.resource
 Resource            ../../resources/security_blacklist_keywords.resource
 Resource            ../../resources/setup_keywords.resource
-Resource            ../../resources/ssh_keywords.resource
-Resource            ../../resources/wifi_keywords.resource
+Resource            ../../resources/ssh.resource
 
 Test Tags           network-security
 

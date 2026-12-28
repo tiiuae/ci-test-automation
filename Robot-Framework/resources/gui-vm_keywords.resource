@@ -6,7 +6,7 @@
 Library             ../lib/output_parser.py
 Library             ../lib/TimeLibrary.py
 Resource            ../resources/common_keywords.resource
-Resource            ../resources/ssh_keywords.resource
+Resource            ../resources/ssh.resource
 
 
 *** Keywords ***

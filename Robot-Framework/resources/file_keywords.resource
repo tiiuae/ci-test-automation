@@ -2,6 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 
+*** Settings ***
+Resource            ssh.resource
+
+
 *** Keywords ***
 Create file
     [Documentation]    Create file with given path & name, requires existing ssh connection
@@ -80,3 +84,8 @@ Get File Content Or Default
     ELSE
         RETURN    ${default}
     END
+
+Transfer Shell Script To DUT
+    [Arguments]        ${source_path}   ${file_name}   ${target_path}
+    Put File           ${source_path}/${file_name}    ${target_path}
+    Run Command        chmod 777 ${target_path}/${file_name}

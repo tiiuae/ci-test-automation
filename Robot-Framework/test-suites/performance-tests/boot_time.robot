@@ -14,7 +14,7 @@ Resource            ../../resources/performance_data_processing.resource
 Resource            ../../resources/performance_keywords.resource
 Resource            ../../resources/serial_keywords.resource
 Resource            ../../resources/setup_keywords.resource
-Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/ssh.resource
 Variables           ../../lib/performance_thresholds.py
 
 Suite Teardown      Close All Connections

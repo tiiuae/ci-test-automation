@@ -6,11 +6,11 @@
 Documentation       Checking VM's firewall
 
 Library             OperatingSystem
-Resource            ../../resources/common_keywords.resource
+Resource            ../../resources/network/ping_keywords.resource
 Resource            ../../resources/security_blacklist_keywords.resource
 Resource            ../../resources/serial_keywords.resource
 Resource            ../../resources/setup_keywords.resource
-Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/ssh.resource
 
 Suite Setup         Suite Setup
 

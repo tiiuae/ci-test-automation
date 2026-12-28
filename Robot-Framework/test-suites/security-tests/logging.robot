@@ -8,14 +8,13 @@ Documentation       Check security in logs
 Library             Collections
 Library             DateTime
 Library             String
-Resource            ../../resources/common_keywords.resource
 Resource            ../../resources/device_control.resource
 Resource            ../../resources/logging_keywords.resource
+Resource            ../../resources/network/wifi_keywords.resource
 Resource            ../../resources/service_keywords.resource
 Resource            ../../resources/setup_keywords.resource
-Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/ssh.resource
 Resource            ../../resources/time_keywords.resource
-Resource            ../../resources/wifi_keywords.resource
 
 Suite Setup         Logging Setup
 

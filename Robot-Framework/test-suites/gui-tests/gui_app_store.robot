@@ -7,7 +7,7 @@ Documentation       Testing App Store
 
 Resource            ../../resources/app_keywords.resource
 Resource            ../../resources/gui.resource
-Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/ssh.resource
 
 Test Setup          GUI App Test Setup
 Test Teardown       App Store Test Teardown

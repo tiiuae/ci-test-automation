@@ -4,11 +4,20 @@
 
 *** Settings ***
 Library             String
-Resource            common_keywords.resource
-Resource            ssh_keywords.resource
+Resource            ssh.resource
 
 
 *** Keywords ***
+Save log
+    [Arguments]       ${host}=${HOST}  ${since}=${EMPTY}
+    Switch to vm  ${host}
+    ${journalctl_cmd}    Set Variable    journalctl
+    IF    '${since}' != '${EMPTY}'
+        ${journalctl_cmd}    Set Variable    journalctl --since "@${since}"
+    END
+    Run Command   ${journalctl_cmd} > /tmp/jrnl.txt${\n}
+    Run Command   cat /tmp/jrnl.txt${\n}
+
 Get Increased Number Of Sealed Logs
     [Arguments]        ${vm}    ${seals_before}    ${sealer}=False    ${switch_vm}=True
     ${seals_after}     Get Number Of Sealed Logs    ${vm}    sealer=${sealer}    switch_vm=${switch_vm}

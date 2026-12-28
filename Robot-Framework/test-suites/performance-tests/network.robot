@@ -9,12 +9,11 @@ Documentation       Network performance tests
 Library             ../../lib/output_parser.py
 Library             Collections
 Library             Process
-Resource            ../../resources/common_keywords.resource
 Resource            ../../resources/performance_data_processing.resource
 Resource            ../../resources/performance_keywords.resource
 Resource            ../../resources/serial_keywords.resource
 Resource            ../../resources/setup_keywords.resource
-Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/ssh.resource
 
 Suite Setup         Run Keywords  Switch to vm    ${NET_VM}
 ...                 AND  Run iperf server on DUT

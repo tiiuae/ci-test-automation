@@ -7,9 +7,8 @@ Documentation       Verify that SPIRE server is healthy and x509pop agents are a
 
 Library             Collections
 Library             String
-Resource            ../../resources/common_keywords.resource
 Resource            ../../resources/service_keywords.resource
-Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/ssh.resource
 
 Suite Setup         Wait for VMs to be running
 

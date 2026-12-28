@@ -9,8 +9,7 @@ Library             ../../lib/helper_functions.py
 Library             DateTime
 Library             Process
 Library             String
-Resource            ../../resources/common_keywords.resource
-Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/ssh.resource
 
 Suite Setup         FleetDM Setup
 

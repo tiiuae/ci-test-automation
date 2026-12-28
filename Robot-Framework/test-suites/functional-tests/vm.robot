@@ -7,9 +7,10 @@ Documentation       Tests that are run in every VM
 
 Library             ../../lib/output_parser.py
 Library             Collections
-Resource            ../../resources/common_keywords.resource
+Resource            ../../resources/device_control.resource
+Resource            ../../resources/network/ping_keywords.resource
 Resource            ../../resources/service_keywords.resource
-Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/ssh.resource
 
 Suite Setup         VM Suite Setup
 

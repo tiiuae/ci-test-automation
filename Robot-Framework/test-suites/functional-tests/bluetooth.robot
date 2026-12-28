@@ -5,7 +5,7 @@
 *** Settings ***
 Documentation       Bluetooth functional tests with external Bluetooth Board
 
-Resource            ../../resources/bluetooth.resource
+Resource            ../../resources/network/bluetooth_keywords.resource
 
 Suite Setup         Wait Until Keyword Succeeds    180s    5s    Try Acquire Bluetooth Board Lock
 Suite Teardown      Release Bluetooth Board Lock

@@ -5,7 +5,7 @@
 *** Settings ***
 Documentation       Keywords for recording the GUI screen.
 
-Resource            ../ssh_keywords.resource
+Resource            ../ssh/command_keywords.resource
 Resource            screenshot_keywords.resource
 Resource            ydotool_keywords.resource
 

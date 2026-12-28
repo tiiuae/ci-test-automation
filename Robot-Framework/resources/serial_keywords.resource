@@ -11,7 +11,12 @@ Library             DateTime
 Library             OperatingSystem
 Library             SerialLibrary    encoding=ascii
 Library             String
-Resource            ../resources/device_control.resource
+Resource            ../resources/network/ping_keywords.resource
+
+
+*** Variables ***
+${UART_CAPTURE_ACTIVE}    ${False}
+${BOOT_DIAGNOSTICS_DIR}   ./boot_diagnostics
 
 
 *** Keywords ***

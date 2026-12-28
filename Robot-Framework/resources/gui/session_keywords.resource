@@ -6,8 +6,9 @@
 Documentation       Keywords for GUI login, logout, and session state.
 
 Resource            ../app_keywords.resource
+Resource            ../common_keywords.resource
 Resource            ../file_keywords.resource
-Resource            ../ssh_keywords.resource
+Resource            ../ssh.resource
 Resource            screenshot_keywords.resource
 Resource            ydotool_keywords.resource
 

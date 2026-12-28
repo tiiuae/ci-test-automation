@@ -5,13 +5,12 @@
 *** Settings ***
 Documentation       Testing Network VM
 
-Resource            ../../resources/common_keywords.resource
 Resource            ../../resources/device_control.resource
 Resource            ../../resources/file_keywords.resource
+Resource            ../../resources/network/wifi_keywords.resource
 Resource            ../../resources/service_keywords.resource
-Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/ssh/connection_keywords.resource
 Resource            ../../resources/virtualization_keywords.resource
-Resource            ../../resources/wifi_keywords.resource
 
 Test Tags           net-vm  bat
 

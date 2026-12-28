@@ -5,7 +5,8 @@
 *** Settings ***
 Library             Collections
 Library             String
-Resource            ../resources/common_keywords.resource
+Resource            common_keywords.resource
+Resource            network/ping_keywords.resource
 
 
 *** Variables ***

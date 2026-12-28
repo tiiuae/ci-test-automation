@@ -5,6 +5,8 @@
 *** Settings ***
 Library             ../lib/SwitchbotLibrary.py  ${SWITCH_TOKEN}  ${SWITCH_SECRET}
 Resource            ../resources/common_keywords.resource
+Resource            ../resources/logging_keywords.resource
+Resource            ../resources/network/ping_keywords.resource
 Resource            ../resources/serial_keywords.resource
 Resource            ../resources/setup_keywords.resource
 
@@ -119,9 +121,9 @@ Collect Logs After Failed Soft Reboot
     Check If Device Is Up   retry=5x
     IF    ${IS_AVAILABLE}
         IF  "${CONNECTION_TYPE}" == "ssh"
-            Run Keyword And Continue On Failure    ssh_keywords.Save log   ${HOST}    ${since}
+            Run Keyword And Continue On Failure    logging_keywords.Save log   ${HOST}    ${since}
             IF  ${IS_LAPTOP}
-                Run Keyword And Continue On Failure    ssh_keywords.Save log   ${GUI_VM}  ${since}
+                Run Keyword And Continue On Failure    logging_keywords.Save log   ${GUI_VM}  ${since}
             END
         ELSE
             Run Keyword And Continue On Failure    serial_keywords.Save log    ${since}
@@ -175,38 +177,6 @@ Wake up device
     Press Button      ${SWITCH_BOT}-ON
     Check If Device Is Available    retry=30s   action=suspend
     [Teardown]    Stop Suspend UART Capture
-
-Verify shutdown via network
-    [Documentation]    Check ping and port 22 until device stops responding both.
-    ...                "Connection refused" is NOT considered as powered off.
-    [Arguments]        ${iterations}=60    ${required_down_count}=3
-    ${start_time}      Get Time        epoch
-    ${down_count}    Set Variable    0
-    FOR    ${i}    IN RANGE    ${iterations}
-        ${ping}    Run Process    ping    ${DEVICE_IP_ADDRESS}    -c1    -W    1    timeout=3s
-        Log        rc ${ping.rc} \n${ping.stdout}
-        IF    ${ping.rc} == 1
-            Sleep    ${PING_SPACING}
-            ${nc}    Run Process    nc    -zvw1    ${DEVICE_IP_ADDRESS}    22    stderr=STDOUT    shell=False
-            Log      rc ${nc.rc} \n${nc.stdout}
-            IF    ${nc.rc} == 1
-                ${down_count}    Evaluate    int(${down_count}) + 1
-                Log    Down count: ${down_count}    console=True
-            ELSE
-                ${down_count}    Set Variable    0
-            END
-        ELSE
-            ${down_count}    Set Variable    0
-        END
-        IF    ${down_count} >= ${required_down_count}
-            Log       Device at ${DEVICE_IP_ADDRESS} didn't respond to ${required_down_count} consecutive ping/nc cycles.    console=True
-            ${time}   BuiltIn.Get Time    epoch
-            RETURN    ${time}
-        END
-        Sleep    ${PING_SPACING}
-    END
-    ${diff}    Evaluate    int(time.time()) - int(${start_time})
-    Fail       Device at ${DEVICE_IP_ADDRESS} still responds after ${diff} seconds.
 
 Reboot Orin if ssh connection dropped
     [Arguments]    ${context_name}=${EMPTY}

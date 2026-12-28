@@ -6,14 +6,14 @@
 Documentation       Testing power options
 
 Resource            ../../resources/boot_time_keywords.resource
-Resource            ../../resources/common_keywords.resource
 Resource            ../../resources/device_control.resource
 Resource            ../../resources/gui-vm_keywords.resource
 Resource            ../../resources/gui.resource
+Resource            ../../resources/logging_keywords.resource
 Resource            ../../resources/measurement_keywords.resource
 Resource            ../../resources/serial_keywords.resource
 Resource            ../../resources/setup_keywords.resource
-Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/ssh.resource
 Resource            ../../resources/suspend_diagnostics.resource
 
 Test Setup          GUI Power Test Setup
@@ -166,8 +166,8 @@ GUI Power Test Teardown
     IF  $TEST_STATUS != 'PASS' and 'took too long' not in $TEST_MESSAGE and 'Login time was not saved' not in $TEST_MESSAGE
         Hard Reboot Device And Connect
         IF    ${IS_AVAILABLE}
-            ssh_keywords.Save log   ${GUI_VM}  ${gui_power_log_since}
-            ssh_keywords.Save log   ${HOST}    ${gui_power_log_since}
+            logging_keywords.Save log   ${GUI_VM}  ${gui_power_log_since}
+            logging_keywords.Save log   ${HOST}    ${gui_power_log_since}
             Switch to vm            ${GUI_VM}  user=${USER_LOGIN}
             Save screen recording   ${TEST_STATUS}   ${TEST_NAME}
         END

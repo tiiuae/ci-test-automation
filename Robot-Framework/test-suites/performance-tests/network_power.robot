@@ -9,9 +9,8 @@ Library             Collections
 Library             OperatingSystem
 Library             Process
 Library             String
-Resource            ../../config/variables.robot
 Resource            ../../resources/measurement_keywords.resource
-Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/ssh.resource
 
 Suite Setup         Run Keywords    Check Network Power Iperf Server Variables
 ...                 AND             Ensure balanced power profile

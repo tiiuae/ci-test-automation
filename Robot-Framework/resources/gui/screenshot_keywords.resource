@@ -7,7 +7,8 @@ Documentation       Keywords for GUI screenshots and visual detection.
 
 Library             ../../lib/GuiTesting.py
 Library             DateTime
-Resource            ../ssh_keywords.resource
+Resource            ../common_keywords.resource
+Resource            ../ssh/command_keywords.resource
 
 
 *** Variables ***

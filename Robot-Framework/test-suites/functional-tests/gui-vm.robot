@@ -5,9 +5,8 @@
 *** Settings ***
 Documentation       Testing Gui-vm
 
-Resource            ../../resources/common_keywords.resource
 Resource            ../../resources/service_keywords.resource
-Resource            ../../resources/ssh_keywords.resource
+Resource            ../../resources/ssh.resource
 
 Suite Setup         Switch to vm    ${GUI_VM}  user=${USER_LOGIN}
 
