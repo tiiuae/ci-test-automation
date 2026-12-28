@@ -32,6 +32,7 @@ ${REL_PLOT_DIR}           ./
 ${FLASHED}                false
 ${UART_CAPTURE_ACTIVE}    ${False}
 ${BOOT_DIAGNOSTICS_DIR}   ./boot_diagnostics
+${RPI_SSH_KEY}            /run/secrets/ssh_host_ed25519_key
 
 
 *** Keywords ***
@@ -104,20 +105,6 @@ Set Variables
     Set Global Variable        ${LOGIN_SERVER}   ${result.stdout}
     ${result} 	Run Process    sh    -c    cat /run/secrets/test-server-pass  shell=true
     Set Global Variable        ${PASSWORD_SERVER}   ${result.stdout}
-    # Power measurement agent of prod lenovo-x1
-    IF  "${RPI_IP_ADDRESS}" == "172.18.16.10"
-        ${result} 	Run Process    sh    -c    cat /run/secrets/pi-login  shell=true
-        Set Global Variable        ${LOGIN_PI}   ${result.stdout}
-        ${result} 	Run Process    sh    -c    cat /run/secrets/pi-pass  shell=true
-        Set Global Variable        ${PASSWORD_PI}   ${result.stdout}
-    END
-    # Power measurement agent of dev orin-nx
-    IF  "${RPI_IP_ADDRESS}" == "172.18.16.38"
-        ${result} 	Run Process    sh    -c    cat /run/secrets/pm1-login  shell=true
-        Set Global Variable        ${LOGIN_PI}   ${result.stdout}
-        ${result} 	Run Process    sh    -c    cat /run/secrets/pm1-pass  shell=true
-        Set Global Variable        ${PASSWORD_PI}   ${result.stdout}
-    END
     ${result} 	Run Process    sh    -c    cat /run/secrets/dut-pass       shell=true
     IF  $result.stdout != '${EMPTY}'
         Set Global Variable        ${PASSWORD}         ${result.stdout}

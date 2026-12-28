@@ -13,8 +13,7 @@ Resource            ../../config/variables.robot
 Resource            ../../resources/measurement_keywords.resource
 Resource            ../../resources/ssh_keywords.resource
 
-Suite Setup         Run Keywords    Check Network Power Iperf Server Variables
-...                 AND             Ensure balanced power profile
+Suite Setup         Ensure balanced power profile
 
 
 *** Variables ***
@@ -36,10 +35,24 @@ ${IPERF_SERVER_LOCK_ACQUIRED}    ${False}
 
 
 *** Test Cases ***
+Measure Power For 30 Seconds
+    [Documentation]    Verify the test agent and Pi measurement path by recording 30 seconds and plotting the power.
+    [Tags]             power-measurement-smoke  lab-only
+    [Setup]            Require Power Measurement Agent
+
+    Set Test Variable    ${DATA_PROCESS_ERROR}    ${False}
+    Start Required Power Measurement    ${BUILD_ID}-power-smoke    timeout=30
+    Sleep    31s    Allow the 30-second recording to finish and flush its last row.
+    Generate power plot   ${BUILD_ID}-power-smoke    power-measurement
+    Should Not Be True    ${DATA_PROCESS_ERROR}    Could not process the recorded power data.
+    [Teardown]         Run Keywords    Stop recording power
+    ...                AND             Close All Connections
+
 Measure Physical Power During Mirror Network Load
     [Documentation]    Measure external power for 60s idle, mirroring ON, mirroring OFF, and idle after.
     [Tags]             network-load-power  lab-only
-    [Setup]            Run Keywords    Require Power Measurement Agent
+    [Setup]            Run Keywords    Check Network Power Iperf Server Variables
+    ...                AND             Require Power Measurement Agent
     ...                AND             Prepare Network Power Iperf Server
 
     Start Required Power Measurement    ${BUILD_ID}-mirror-network-load    timeout=${POWER_LOG_TIMEOUT}
@@ -97,7 +110,8 @@ Measure BAT0 Power During Mirror Network Load
     ...                equipment is not available.
     ...                To be run on battery, charger unplugged (otherwise bat0 does not represent power consumption)
     [Tags]             network-load-bat0
-    [Setup]            Run Keywords    Multiply Test Timing Variables    2
+    [Setup]            Run Keywords    Check Network Power Iperf Server Variables
+    ...                AND             Multiply Test Timing Variables    2
     ...                AND             Require BAT0 Discharging
     ...                AND             Prepare Network Power Iperf Server
 
