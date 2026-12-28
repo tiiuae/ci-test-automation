@@ -32,8 +32,8 @@
 ## Workarounds
 
 | DATE SET   | TEST CASE / KEYWORD                                   | TICKET / Additional Data                                                                               | Error Log Context                 |
-| ---------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------- |
-| 21.12.2026 | Check Grafana log forwarding after disconnected state | Capture UART to find out why Orin boot fails sometimes                                                 |
+|------------| ----------------------------------------------------- |--------------------------------------------------------------------------------------------------------|-----------------------------------|
+| 28.12.2026 | Check Grafana log forwarding after disconnected state | Use hard reboot instead of soft reboot for Orins to prevent USB SSD detection failure at reboot.       |                                   |
 | 17.12.2026 | Start app via GUI                                     | Retry search input once if OCR of the search field does not match the requested app name               | App Library search text not found |
 | 10.12.2026 | Start Suspend Diagnostics                             | Capture UART with kernel INFO messages to investigate intermittent Darter Pro Prod suspend failures    |                                   |
 | 11.11.2026 | Hard Reboot Device And Connect                        | Press ON twice if laptop did not boot after first press                                                | ON pressed twice                  |
