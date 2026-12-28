@@ -67,11 +67,14 @@ Check Grafana log forwarding after disconnected state
 
     Check VM Log on Grafana      ${id}   ${ADMIN_VM}   2m   ${False}   logtest1_${BUILD_ID}
     Log To Console               Verified that iptables rule is blocking log forwarding
-    # UART capture added to debug Orin boot failure
-    Start UART Log Capture
-    Soft Reboot Device And Connect
-    Delete All Ports
-    Set Global Variable    ${UART_CAPTURE_ACTIVE}    ${False}
+
+    IF  ${IS_LAPTOP}
+        Soft Reboot Device And Connect
+    ELSE
+        # Soft reboot has been failing regularly on sec boot Orins. Using hard boot to prevent this failure.
+        Hard Reboot Device And Connect
+    END
+
     Wait Until Keyword Succeeds  120s  5s  Check VM Log on Grafana     ${id}   ${ADMIN_VM}   5m   ${True}   logtest1_${BUILD_ID}
     Log To Console               Checked that log is forwarded after clearing the iptables rule by reboot
     [Teardown]       Run Keyword If Test Failed    Handle Grafana Log Check Failure
@@ -205,8 +208,6 @@ Restore Time And Verify Log Sealing In VMs
     END
 
 Handle Grafana Log Check Failure
-    Delete All Ports
-    Set Global Variable    ${UART_CAPTURE_ACTIVE}    ${False}
     Reboot Orin if ssh connection dropped
     IF    'Logs check status is False, but expected True' in $TEST_MESSAGE
         Log Error   Rate limit  Check Grafana log forwarding after disconnected state failed (${TEST MESSAGE})
