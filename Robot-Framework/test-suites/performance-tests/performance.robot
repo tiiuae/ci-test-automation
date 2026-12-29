@@ -317,7 +317,7 @@ FileIO write isolation test
 FileIO read isolation test
     [Documentation]     Run a sysbench fileio read benchmark first in a single VM then parallel in two VMs.
     ...                 Report the impact of another fileio benchmark in separate VM to the reference VM.
-    [Tags]              SP-T448  fileio_read_isolation  lenovo-x1  darter-pro  dell-7330
+    [Tags]              SP-T448  fileio_read_isolation  darter-pro  dell-7330
 
     # Total size of files (GiB) to be used in the tests
     ${files_size}          Set Variable    6

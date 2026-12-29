@@ -24,7 +24,8 @@
 ## TAGs removed
 
 | DATE SET   | TEST CASE (removed tag)                   | TICKET / Additional Data                                              |
-| ---------- | ----------------------------------------- | --------------------------------------------------------------------- |
+|------------|-------------------------------------------|-----------------------------------------------------------------------|
+| 29.12.2026 | FileIO read isolation test (lenovo-x1)    | Lenovo-X1 results are meaningless because of high random variation    |
 | 24.04.2026 | Rebuild tests (regression)                | Rebuild tests do not work properly with signed images                 |
 | 27.02.2026 | Measure Soft Boot Time (darter-pro)       | Test removed because the Enter finger causes inaccuracy to the result |
 | 03.09.2025 | Performance/network suite (all orin tags) | iperf is not available on Orins                                       |
