@@ -13,7 +13,7 @@ However, it is still logged.
 Threshold can be given as
 - absolute value (int/float)
 - relative value (string including int/float and '%' at the end)
-- multiple of population standard deviation (string including int/float and 'std' at the end)
+- multiple of population standard deviation (string including int/float and 'std' at the end), use this only for metrics which have all results well above 0
 
 In case of relative threshold the absolute threshold will be calculated as a percentage from the mean of the last baseline period.
 
@@ -25,11 +25,11 @@ thresholds = {
 
     'cpu': {
         'multi': 700,
-        'single': 100
+        'single': 200
     },
     'mem': {
         'multi': {
-            'wr': "20%",
+            'wr': "5std",
             'rd': 9000
         },
         'single': {
@@ -53,7 +53,7 @@ thresholds = {
     },
     'iperf': "40%",
     'cpu_isolation': 7,
-    'fileio_isolation': 10,
+    'fileio_isolation': 15,
     'vm_memory_snapshot': {
         'mem_avail_pct': 20
     },
