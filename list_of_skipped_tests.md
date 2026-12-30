@@ -24,7 +24,7 @@
 ## TAGs removed
 
 | DATE SET   | TEST CASE (removed tag)                   | TICKET / Additional Data                                              |
-|------------|-------------------------------------------|-----------------------------------------------------------------------|
+| ---------- | ----------------------------------------- | --------------------------------------------------------------------- |
 | 29.12.2026 | FileIO read isolation test (lenovo-x1)    | Lenovo-X1 results are meaningless because of high random variation    |
 | 24.04.2026 | Rebuild tests (regression)                | Rebuild tests do not work properly with signed images                 |
 | 27.02.2026 | Measure Soft Boot Time (darter-pro)       | Test removed because the Enter finger causes inaccuracy to the result |
@@ -33,7 +33,8 @@
 ## Workarounds
 
 | DATE SET   | TEST CASE / KEYWORD                                   | TICKET / Additional Data                                                                               | Error Log Context                 |
-|------------| ----------------------------------------------------- |--------------------------------------------------------------------------------------------------------|-----------------------------------|
+| ---------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------- |
+| 30.12.2026 | Soft Reboot Device And Connect                        | Hard reboot the device if soft reboot fails                                                            | Soft reboot failed                |
 | 28.12.2026 | Check Grafana log forwarding after disconnected state | Use hard reboot instead of soft reboot for Orins to prevent USB SSD detection failure at reboot.       |                                   |
 | 17.12.2026 | Start app via GUI                                     | Retry search input once if OCR of the search field does not match the requested app name               | App Library search text not found |
 | 10.12.2026 | Start Suspend Diagnostics                             | Capture UART with kernel INFO messages to investigate intermittent Darter Pro Prod suspend failures    |                                   |

@@ -11,7 +11,7 @@ Resource            ../../resources/setup_keywords.resource
 Resource            ../../resources/ssh.resource
 
 Suite Setup         Persistence Suite Setup
-Suite Teardown      Persistence Suite Teardown
+Suite Teardown      Set values   ORIGINAL
 Test Teardown       Run Keyword If Test Failed   Log persistence setup errors
 
 Test Tags           persistence  lenovo-x1  darter-pro  lab-only
@@ -98,12 +98,6 @@ Persistence Suite Setup
     Save original values
     Set values        EXPECTED
     Soft Reboot Device And Connect
-
-Persistence Suite Teardown
-    IF  $SUITE_STATUS=='FAIL'
-        Hard Reboot Device And Connect
-    END
-    Set values   ORIGINAL
 
 Save original values
     Save original value    ORIGINAL_BRIGHTNESS   Get screen brightness  False
