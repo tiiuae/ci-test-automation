@@ -70,25 +70,28 @@ Turn Laptop On and Connect
 Soft Reboot Device And Connect
     [Documentation]  Reboot device from command line, reconnect and log in when testing a laptop.
     ...              By default laptops are rebooted from ${GUI_VM} and Orins from ${HOST}.
+    ...              If recovery fails, try a hard reboot and report the soft reboot failure.
+    [Tags]           robot:stop-on-failure
     [Arguments]      ${login}=True   ${vm}=${EMPTY}
     IF  $vm == '${EMPTY}'
         ${vm}   Set Variable If   ${IS_LAPTOP}   ${GUI_VM}   ${HOST}
     END
     ${reboot_log_since}    Get Time    epoch
-    ${soft_reboot_ok}      Run Keyword And Return Status
-    ...    Run Keywords
-    ...    Soft Reboot Device   ${vm}
-    ...    AND
-    ...    Connect After Reboot   soft_reboot=True   retry=90s
-    IF    not ${soft_reboot_ok}
-        Collect Logs After Failed Soft Reboot    ${reboot_log_since}
-        FAIL    Soft reboot failed.
-    END
-    IF    ${IS_LAPTOP} and ${login}
-        Login to laptop
-    END
-    IF    ${IS_ORIN}
-        Ensure Robot sudoers is installed in all VMs
+    TRY
+        Soft Reboot Device    ${vm}
+        Connect After Reboot    soft_reboot=True    retry=90s
+        IF    ${IS_LAPTOP} and ${login}
+            Login to laptop
+        ELSE IF   ${IS_ORIN}
+            Ensure Robot sudoers is installed in all VMs
+        END
+    EXCEPT    AS    ${soft_reboot_error}
+        Run Keyword And Continue On Failure    Collect Logs After Failed Soft Reboot    ${reboot_log_since}
+        Log    Soft reboot did not recover the device, falling back to hard reboot.    console=True
+        Hard Reboot Device And Connect    login=${login}
+        Run Keyword And Continue On Failure    Collect Logs After Failed Soft Reboot    ${reboot_log_since}
+        Log Error   Soft reboot failed    ${soft_reboot_error}
+        FAIL    Soft reboot failed: ${soft_reboot_error}
     END
 
 Hard Reboot Device And Connect
