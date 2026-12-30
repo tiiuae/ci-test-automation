@@ -100,10 +100,14 @@ Locate WireGuard Text
         # Use Remove as the crop boundary to exclude the duplicate profile name in the editor
         ${remove_x}    ${_}    Locate on screen    text    Remove    debug_screenshot=False
         ${right}    Evaluate   ${remove_x} * 2
-        Crop Image    ${SCREENSHOT_LOCAL}    ${SCREENSHOT_LOCAL}    right=${right}
+        # Top Panel is cropped so that it does not disturb text recognition
+        ${panel_Bottom}    Get Top Panel Bottom    ${SCREENSHOT_LOCAL}    ${ICONS_DIR}
+        ${top}    Evaluate    ${panel_Bottom} * 2
+        Crop Image    ${SCREENSHOT_LOCAL}    ${SCREENSHOT_LOCAL}    right=${right}    top=${top}
         ${coordinates}    Locate text    ${SCREENSHOT_LOCAL}    ${text}
-        ${x}    Get From Dictionary    ${coordinates}    x
-        ${y}    Get From Dictionary    ${coordinates}    y
+        ${x}           Get From Dictionary    ${coordinates}    x
+        ${offset_y}    Get From Dictionary    ${coordinates}    y
+        ${y}    Evaluate    $offset_y + $panel_Bottom
     ELSE
         ${x}    ${y}    Locate on screen    text    ${text}    debug_screenshot=False    config=${config}
     END
