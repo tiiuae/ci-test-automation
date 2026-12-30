@@ -347,6 +347,11 @@ def detect_header_state(screenshot):
             return state
     return "unknown"
 
+def get_top_panel_bottom(screenshot_path, icons_dir):
+    """Return the bottom of the top panel in screenshot pixels, using its power icon."""
+    box = locate(f"{icons_dir}/power.png", screenshot_path, confidence=0.95)
+    return box.top + box.height
+
 def get_diff_images(screenshot_path1, screenshot_path2, exclude_top_panel=True, exclude_bottom_panel=True, padding=0):
     screenshot1 = cv2.imread(screenshot_path1)
     screenshot2 = cv2.imread(screenshot_path2)
@@ -357,12 +362,7 @@ def get_diff_images(screenshot_path1, screenshot_path2, exclude_top_panel=True, 
     icons_dir = BuiltIn().get_variable_value("${ICONS_DIR}")
 
     if exclude_top_panel:
-        box = locate(
-            f"{icons_dir}/power.png",
-            screenshot_path1,
-            confidence=0.95,
-        )
-        panel_bottom = box.top + box.height
+        panel_bottom = get_top_panel_bottom(screenshot_path1, icons_dir)
         mask[:panel_bottom, :] = False
 
     if exclude_bottom_panel:
