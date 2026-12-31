@@ -5,6 +5,7 @@
 *** Settings ***
 Documentation       Keywords for recording the GUI screen.
 
+Resource            ../file_keywords.resource
 Resource            ../ssh/command_keywords.resource
 Resource            screenshot_keywords.resource
 Resource            ydotool_keywords.resource
@@ -13,7 +14,7 @@ Resource            ydotool_keywords.resource
 *** Keywords ***
 Start screen recording
     [Arguments]      ${unit_name}=robot-screen-recording   ${video_file}=${EMPTY}   ${log_file}=/tmp/gpu-screen-recorder.log
-    [Timeout]        1 minute
+    [Timeout]        2 minutes
     [Setup]          Stop screen recording service   ${unit_name}
     Log To Console   Starting screen recording
     Set Test Variable   ${LOG_FILE}     ${log_file}
@@ -21,26 +22,54 @@ Start screen recording
         ${test_name}     Replace String   ${TEST_NAME}   ${SPACE}   _
         ${video_file}    Set Variable     /home/${USER_LOGIN}/Videos/${test_name}.mkv
     END
-    ${cmd}     Catenate    SEPARATOR=${SPACE}
-    ...    systemd-run --user --collect --no-block --unit=${unit_name} --property=PartOf=graphical-session.target --property=KillMode=control-group
-    ...    /bin/sh -lc 'WAYLAND_DISPLAY=wayland-1 exec gpu-screen-recorder
-    ...    -w portal -c mkv -k h264 -ac opus -f 60 -cursor yes -restore-portal-session yes
-    ...    -cr limited -encoder gpu -q very_high -a device:default_output
-    ...    -o ${video_file} </dev/null >${log_file} 2>&1'
-    Run Command      ${cmd}
     TRY
-        Wait for screen recording to start   ${video_file}
+        Start portal screen recording   ${unit_name}   ${video_file}   ${log_file}
+        FAIL   Fail on purpose
     EXCEPT
-        Select a display to record
-        Wait for screen recording to start   ${video_file}
+        Log Error    Screen recording    Portal recording failed during ${test_name}
+        Log          Portal recording failed, trying to record screen directly    console=True
+        Stop screen recording service    ${unit_name}
+        Run Keyword And Ignore Error    Run Command    cat ${log_file}    rc_match=skip
+        Start direct screen recording   ${unit_name}   ${video_file}   ${log_file}
     END
     [Teardown]       Run Keyword If   '${KEYWORD_STATUS}' == 'FAIL'   Run Keywords   Timestamp last screenshot
     ...              AND   Run Command   cat ${log_file}
 
+Start portal screen recording
+    [Arguments]    ${unit_name}    ${video_file}    ${log_file}
+    Start screen recording service    ${unit_name}    ${video_file}    ${log_file}    portal    -restore-portal-session yes
+    TRY
+        Wait for screen recording to start    ${video_file}    ${unit_name}
+    EXCEPT
+        Select a display to record
+        Wait for screen recording to start    ${video_file}    ${unit_name}
+    END
+
+Start direct screen recording
+    [Arguments]    ${unit_name}    ${video_file}    ${log_file}
+    Start screen recording service    ${unit_name}    ${video_file}    ${log_file}    eDP-1
+    Wait Until Keyword Succeeds    10x    0.5s    Verify Text Is On The Screen    Authentication required
+    Confidential password write    ${PASSWORD}
+    Wait for screen recording to start    ${video_file}    ${unit_name}
+
+Start screen recording service
+    [Arguments]    ${unit_name}    ${video_file}    ${log_file}    ${source}    ${source_options}=${EMPTY}
+    Remove file    ${video_file}    rc_match=skip
+    Check file doesn't exist    ${video_file}
+    ${cmd}     Catenate    SEPARATOR=${SPACE}
+    ...    systemd-run --user --collect --no-block --unit=${unit_name}
+    ...    --property=PartOf=graphical-session.target --property=KillMode=control-group
+    ...    /bin/sh -lc 'WAYLAND_DISPLAY=wayland-1 exec gpu-screen-recorder
+    ...    -w ${source} -c mkv -k h264 -ac opus -f 60 -cursor yes ${source_options}
+    ...    -cr limited -encoder gpu -q very_high -a device:default_output
+    ...    -o ${video_file} </dev/null >${log_file} 2>&1'
+    Run Command      ${cmd}
+
 Wait for screen recording to start
-    [Arguments]    ${video_file}
+    [Arguments]    ${video_file}    ${unit_name}
     Wait Until Keyword Succeeds    10x    0.5s    Run Command    ls -la ${video_file}
     Wait Until Keyword Succeeds    20x    0.5s    Run Command    flock -n "$XDG_RUNTIME_DIR/ghaf-screen-record.lock" true
+    Verify service status          range=5   service=${unit_name}   user=True
 
 Select a display to record
     [Documentation]   Try to allow screen capture if recording file was not created
