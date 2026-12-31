@@ -34,6 +34,7 @@
 
 | DATE SET   | TEST CASE / KEYWORD                                   | TICKET / Additional Data                                                                               | Error Log Context                 |
 | ---------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------- |
+| 31.12.2026 | Start screen recording                                | Fall back to direct recording on `eDP-1` if portal recording fails to start                            | Screen recording                  |
 | 30.12.2026 | Soft Reboot Device And Connect                        | Hard reboot the device if soft reboot fails                                                            | Soft reboot failed                |
 | 28.12.2026 | Check Grafana log forwarding after disconnected state | Use hard reboot instead of soft reboot for Orins to prevent USB SSD detection failure at reboot.       |                                   |
 | 17.12.2026 | Start app via GUI                                     | Retry search input once if OCR of the search field does not match the requested app name               | App Library search text not found |
